@@ -100,6 +100,7 @@ const SKIP_WORDS: Record<string, string> = {
   picture_too_large: "ảnh vượt quá 64 KB", picture_invalid: "ảnh không thể đọc được", files_not_shared: "tệp đính kèm trong quy trình định kỳ",
   lead_not_in_group_chat: "mục tiêu nhóm chat có trưởng nhóm không nằm trong phòng", skill_changed: "kỹ năng bị thay đổi trong lúc chia sẻ",
   skill_conflict: "kỹ năng có nội dung khác nhau giữa hai bot", bot_skill_limit: "số kỹ năng vượt quá giới hạn của một bot", team_skill_limit: "số kỹ năng vượt quá giới hạn của phòng ban",
+  skill_off: "các kỹ năng đang tắt trên bot",
 };
 /** The line a template gets when its bot or department has no words of its own; a card leaves it out. */
 const plainTagline = (scope: TemplateScope) => `${scope === "bot" ? "Bot" : "Phòng ban"} được chia sẻ từ ${productName()}.`;
@@ -364,6 +365,13 @@ export function createShareHost(deps: ShareHostDeps) {
     if (!bots.length) throw new ShareError("This department has no bots to share.");
     const skills = deps.collectTeamSkills(bots, "all");
     if (!skills.ok) throw new ShareError(skills.error);
+    const skipped = [...skills.skipped];
+    for (const bot of bots) {
+      const list = skills.skillsByBot.get(bot.id) ?? [];
+      const where = target.scope === "bot" ? "" : `${bot.name}: `;
+      for (const skill of list) if (skill.enabled === false) skipped.push({ part: `${where}skills[${skill.name}]`, reason: "skill_off" });
+      skills.skillsByBot.set(bot.id, list.filter((skill) => skill.enabled !== false));
+    }
     const fileSkips = new Set<string>();
     for (const bot of bots) {
       for (const skill of skills.skillsByBot.get(bot.id) ?? []) {
@@ -402,7 +410,7 @@ export function createShareHost(deps: ShareHostDeps) {
         skillSelection: "all",
         avatars,
         mcpServers: {},
-        skipped: skills.skipped,
+        skipped,
         // Connections never travel in a template, so a key in one doesn't keep it from being published.
         beforeRedaction: (definition) => { credential = scrubTree({ ...definition, connections: undefined }).counts.secrets > 0; },
       });
