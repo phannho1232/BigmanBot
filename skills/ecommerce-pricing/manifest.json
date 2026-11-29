@@ -1,0 +1,15 @@
+{
+  "id": "ecommerce-pricing",
+  "name": "E-Commerce Pricing Calculator",
+  "version": "1.0.0",
+  "description": "Calculate profitable selling prices, audit Flash Sale promos, and look up official fees across 3,696 Shopee and TikTok Shop categories with Vietnamese tax modes and break-even ROAS.",
+  "defaultEnabled": false,
+  "triggerTerms": [
+    "định giá sản phẩm",
+    "tính giá bán",
+    "break-even roas",
+    "phí sàn shopee",
+    "phí sàn tiktok shop"
+  ],
+  "requiredCapabilities": []
+}

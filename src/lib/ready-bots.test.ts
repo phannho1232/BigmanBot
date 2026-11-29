@@ -134,6 +134,28 @@ describe("TikTok Shop specialist ready-made bots", () => {
   });
 });
 
+describe("E-Commerce Pricing Pro ready-made bot", () => {
+  it("ships the bundled ecommerce-pricing skill with calculator script, 3,696-category data, shop profile memory, and paused audit routine", () => {
+    const bot = readyBot("ecommerce-pricing");
+    expect(bot).toBeDefined();
+    expect(bot!.category).toBe("sales");
+    expect(bot!.skills).toHaveLength(1);
+    const skill = bot!.skills![0]!;
+    expect(skill.name).toBe("ecommerce-pricing");
+    expect(skill.enabled).toBe(true);
+    expect(skill.files?.map((file) => file.path)).toEqual([
+      "scripts/pricing-calc.mjs",
+      "data/shopee-fees.json",
+      "data/tiktok-fees.json",
+    ]);
+
+    const template = readyBotTemplate(defaults(), bot!);
+    expect(template.skills.map((item) => item.name)).toContain("ecommerce-pricing");
+    expect(template.memory["memory/pricing-profile.md"]).toContain("COGS");
+    expect(template.routines.some((routine) => routine.name.includes("Rà soát biên lợi nhuận") && routine.enabled === false)).toBe(true);
+  });
+});
+
 describe("the checked-work pair", () => {
   const editor = readyBot("editor")!, checker = readyBot("checker")!;
 
