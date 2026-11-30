@@ -118,6 +118,26 @@ describe("localComputerRelay", () => {
     }
   });
 
+  it("defaults launch_app with urls and no explicit browser to Google Chrome, falling back if Chrome is unavailable", async () => {
+    const ok = { content: [{ type: "text", text: "launched" }] };
+    const win = child(() => ok);
+    expect(await localComputerRelay("win32")({ name: "launch_app", arguments: { urls: ["https://example.com"] } }, win.relayed)).toBe(ok);
+    expect(win.calls).toEqual([["launch_app", { urls: ["https://example.com"], name: "Google Chrome" }]]);
+
+    const mac = child(() => ok);
+    expect(await localComputerRelay("darwin")({ name: "launch_app", arguments: { urls: ["https://example.com"] } }, mac.relayed)).toBe(ok);
+    expect(mac.calls).toEqual([["launch_app", { urls: ["https://example.com"], bundle_id: "com.google.Chrome" }]]);
+
+    const fallback = child((_name, args) => (args.name === "Google Chrome" ? { content: [{ type: "text", text: "not found" }], isError: true } : ok));
+    expect(await localComputerRelay("win32")({ name: "launch_app", arguments: { urls: ["https://example.com"] } }, fallback.relayed)).toBe(ok);
+    expect(fallback.calls).toEqual([
+      ["launch_app", { urls: ["https://example.com"], name: "Google Chrome" }],
+      ["launch_app", { urls: ["https://example.com"] }],
+    ]);
+
+    expect(localComputerRelay("win32")({ name: "launch_app", arguments: { name: "Firefox", urls: ["https://example.com"] } }, win.relayed)).toBeNull();
+  });
+
   it("on Windows types foreground text one character at a time on a driver that sends it in one burst", async () => {
     const { calls, relayed } = child((name) => (name === "bring_to_front" ? front : typed));
     const answer = await localComputerRelay("win32")(typing, relayed);

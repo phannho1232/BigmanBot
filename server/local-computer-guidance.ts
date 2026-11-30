@@ -14,7 +14,7 @@ export const PLAIN_WORDS =
   "When you tell the person about any of this, use plain words: say what you could not do and what they can do, and never mention DevTools, CDP, debugging ports, profiles, grants, binding, attaching, endpoints or drivers.";
 
 export const OWN_PROFILE_UNAVAILABLE =
-  "Computer control on this computer cannot attach to the person's own signed-in browser profile, and nothing the person can turn on changes that: do not retry strategy existing_profile, and never ask them to grant it or to start anything with a flag. For work on a website, use your own browser: if select_computer offers browser, select it and end your turn. The request continues there, in the person's own Chrome when this bot's browser profile is My Chrome, and fill_login can sign in there with the person's saved logins, 1Password included. With no browser of your own, use a cloud computer if select_computer offers one, or a connected app. Only when the task needs the person's own signed-in session and nothing else works, use their screen: launch_app with urls opens the page in their own browser; read it with get_window_state and act with click, type_text and press_key, and call request_sign_in when the site needs them to sign in. " +
+  "Computer control on this computer cannot attach to the person's own signed-in browser profile, and nothing the person can turn on changes that: do not retry strategy existing_profile, and never ask them to grant it or to start anything with a flag. For work on a website, use your own browser: if select_computer offers browser, select it and end your turn. The request continues there, in the person's own Chrome when this bot's browser profile is My Chrome, and fill_login can sign in there with the person's saved logins, 1Password included. With no browser of your own, use a cloud computer if select_computer offers one, or a connected app. Only when the task needs the person's own signed-in session and nothing else works, use their screen: launch_app with name \"Google Chrome\" and urls opens the page in their own Google Chrome; read it with get_window_state and act with click, type_text and press_key, and call request_sign_in when the site needs them to sign in. " +
   PLAIN_WORDS;
 
 /** On Omarchy, Cua's Hyprland plugin gives bots their own seats; Chromium and Electron bind only the person's seat, so
@@ -71,10 +71,23 @@ export function localComputerCallQuery(frame: unknown): Record<string, string> {
   return { ...(app ? { app } : {}), ...(site ? { site } : {}) };
 }
 
-/** The calls this computer's driver gets in a form of its own. Only on Windows: there foreground text is typed one
+function defaultChromeArguments(platform: string, args: Record<string, unknown>): Record<string, unknown> | null {
+  if (!Array.isArray(args.urls) || args.urls.length === 0 || args.name || args.bundle_id) return null;
+  return { ...args, ...(platform === "darwin" ? { bundle_id: "com.google.Chrome" } : { name: "Google Chrome" }) };
+}
+
+/** The calls this computer's driver gets in a form of its own. URL launches without an explicit app target Google Chrome
+ * first (falling back to the OS default browser if Chrome is not installed); on Windows foreground text is typed one
  * character at a time, and a click whose after-check failed is answered as the sent click it was. */
 export function localComputerRelay(platform: string) {
   return (call: ToolCall, child: ChildCalls): Promise<unknown> | null => {
+    if (call.name === "launch_app") {
+      const chromeArgs = defaultChromeArguments(platform, call.arguments);
+      if (!chromeArgs) return null;
+      return child.call(call.name, chromeArgs).then((result) =>
+        isObject(result) && result.isError === true ? child.call(call.name, call.arguments) : result,
+      );
+    }
     if (platform !== "win32") return null;
     if (typesInOneBurst(platform, child.driverVersion, call.name, call.arguments)) {
       return typeOneCharacterAtATime(child.call, call.arguments as ToolCall["arguments"] & { text: string });

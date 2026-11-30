@@ -299,6 +299,11 @@ export function createSharedCua(connection, { platform = process.platform, t } =
       if (typesInOneBurst(platform, driver?.version, operation.tool_name, lent.arguments)) {
         return typeOneCharacterAtATime((name, args) => request("tools/call", { name, arguments: args }, signal), lent.arguments);
       }
+      if (operation.tool_name === "launch_app" && Array.isArray(lent.arguments.urls) && lent.arguments.urls.length > 0 && !lent.arguments.name && !lent.arguments.bundle_id) {
+        const chromeArguments = { ...lent.arguments, ...(platform === "darwin" ? { bundle_id: "com.google.Chrome" } : { name: "Google Chrome" }) };
+        const launched = await request("tools/call", { name: operation.tool_name, arguments: chromeArguments }, signal);
+        if (!launched?.isError) return launched;
+      }
       return request("tools/call", { name: operation.tool_name, arguments: lent.arguments }, signal);
     },
     close() { lines.close(); fail(new Error("Computer sharing stopped")); },

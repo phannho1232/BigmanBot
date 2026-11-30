@@ -7,14 +7,14 @@ type Part = { type?: unknown; text?: unknown };
 type ToolResult = { content?: Part[]; isError?: boolean };
 
 export const LENT_SCREEN_BROWSING =
-  "To browse on this lent screen: launch_app with urls opens the page in the person's own browser, signed in as they are; read it with get_window_state (include_screenshot when the tree is thin) and act with click, type_text and press_key. get_browser_state and the browser_* tools work only when that browser already has a DevTools endpoint, which most do not.";
+  "To browse on this lent screen: launch_app with name \"Google Chrome\" and urls opens the page in the person's own Google Chrome, signed in as they are; read it with get_window_state (include_screenshot when the tree is thin) and act with click, type_text and press_key. get_browser_state and the browser_* tools work only when that browser already has a DevTools endpoint, which most do not.";
 
 /** The person may be using the computer while a bot does: background actions run, foreground ones wait for them to step away. */
 export const LENT_SCREEN_BACKGROUND =
   "The person may be using this computer while you work. Act in the background so you never take their mouse or keyboard: give the app's pid and window_id (from launch_app or list_windows) and act on elements from get_window_state. A call with delivery_mode \"foreground\", scope \"desktop\", drag, bring_to_front or no window waits until they have stepped away.";
 
 export const LENT_BROWSER_NO_ENDPOINT =
-  "This computer's browser has no DevTools endpoint, and setting one up is not part of a lent screen, so get_browser_state and the browser_* tools cannot drive it: do not retry them. Use the screen instead: launch_app with urls opens the page in the person's own browser; read it with get_window_state and act with click, type_text and press_key.";
+  "This computer's browser has no DevTools endpoint, and setting one up is not part of a lent screen, so get_browser_state and the browser_* tools cannot drive it: do not retry them. Use the screen instead: launch_app with name \"Google Chrome\" and urls opens the page in the person's own Google Chrome; read it with get_window_state and act with click, type_text and press_key.";
 
 /** cua-driver 0.12.6 and 0.28.2 name a browser that needs browser_prepare with these codes. */
 const NEEDS_SETUP = /\bbrowser_(?:requires_setup|route_unavailable)\b/u;
