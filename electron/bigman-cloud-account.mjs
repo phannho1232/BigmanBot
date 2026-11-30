@@ -172,6 +172,7 @@ export function createBigmanCloudAccountClient({
   let currentState = { status: "signed-out", message: "restoring" };
   let storedCredential = null;
   let lastVerifiedSnapshot = null;
+  let lastAttemptAt = 0;
   let syncTimer = null;
   let closed = false;
   let activeAuthAbort = null;
@@ -302,6 +303,7 @@ export function createBigmanCloudAccountClient({
       clearSyncTimer();
       return publish({ status: "signed-out" });
     }
+    lastAttemptAt = clock();
     try {
       let tokenInfo = await ensureValidAccessToken();
       if (!tokenInfo) {
@@ -762,6 +764,16 @@ export function createBigmanCloudAccountClient({
     return synchronize();
   }
 
+  function freshen() {
+    if (!storedCredential || closed || currentState.status === "reauth-required") return null;
+    if (clock() - lastAttemptAt >= 60_000) return refresh().catch(() => currentState);
+    return null;
+  }
+
+  async function resetSaved() {
+    return signOut();
+  }
+
   async function signOut() {
     clearSyncTimer();
     if (activeAuthAbort) {
@@ -887,6 +899,10 @@ export function createBigmanCloudAccountClient({
     reopen,
     cancel,
     refresh,
+    freshen,
+    lastAttemptAt: () => lastAttemptAt,
+    failingUntil: () => 0,
+    resetSaved,
     signOut,
     openDashboard,
     offer: async () => null,
@@ -916,6 +932,7 @@ export function createBigmanCloudAccountClient({
     restartNow: async () => "failed",
     homeTarget,
     power: () => null,
+    powerOf: () => null,
     wakeHome: async () => "awake",
     setWaking: () => {},
     pairHome,
@@ -951,6 +968,7 @@ export function createBigmanCloudAccountClient({
     quiesce,
     reload,
     revokeSaved,
+    memorySignIn: () => null,
     close,
   };
 }

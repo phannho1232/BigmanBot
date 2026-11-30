@@ -6,6 +6,7 @@ import {
   bigmanCloudTarget,
   createBigmanCloudAccountClient,
 } from "./bigman-cloud-account.mjs";
+import { createCloudAccountClient } from "./cloud-account.mjs";
 import { createCloudAccounts } from "./cloud-accounts.mjs";
 
 function createMemoryStore(initial = null) {
@@ -148,9 +149,36 @@ describe("bigman-cloud-account", () => {
     await client.openDashboard();
     assert.deepEqual(openedUrls, [`${BIGMAN_WEB_ORIGIN}/pricing`]);
 
+    assert.equal(typeof client.freshen, "function");
+    assert.equal(client.freshen(), null);
+    assert.equal(client.lastAttemptAt(), 1700000000000);
+    assert.equal(client.failingUntil(), 0);
+
     await client.signOut();
     assert.equal(client.state().status, "signed-out");
     client.close();
+  });
+
+  it("exposes every method of upstream createCloudAccountClient", () => {
+    const store = createMemoryStore();
+    const upstream = createCloudAccountClient({
+      store,
+      openBrowser: async () => {},
+      platform: "win32",
+      deviceName: "Test PC",
+      origin: "https://cloud.openmausbot.com",
+    });
+    const bigman = createBigmanCloudAccountClient({
+      store,
+      openBrowser: async () => {},
+    });
+    for (const [key, value] of Object.entries(upstream)) {
+      if (typeof value === "function") {
+        assert.equal(typeof bigman[key], "function", `missing method on bigman client: ${key}`);
+      }
+    }
+    upstream.close();
+    bigman.close();
   });
 
   it("works with createCloudAccounts multi-account ring via addPassword", async () => {
