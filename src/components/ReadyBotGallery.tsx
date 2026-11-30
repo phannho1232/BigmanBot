@@ -67,6 +67,9 @@ export function ReadyBotGallery({ search, onDialog, onAdded }: {
         if (!mergedBot.routines || mergedBot.routines.length === 0) {
           mergedBot.routines = builtinBot.routines;
         }
+        if (!mergedBot.skills || mergedBot.skills.length === 0) {
+          mergedBot.skills = builtinBot.skills;
+        }
       }
       registerRemoteReadyBot(mergedBot);
       setAdding(entry.id);
@@ -75,7 +78,7 @@ export function ReadyBotGallery({ search, onDialog, onAdded }: {
       setBusyRemoteId(null);
     }
   };
-  const NEW_BUILTIN_IDS = new Set(["editor", "checker"]);
+  const NEW_BUILTIN_IDS = new Set(["editor", "checker", "ecommerce-pricing"]);
   const builtinIds = new Set(READY_BOTS.map((b) => b.id));
   const remoteBotIds = new Set(botEntries.map((b) => b.id));
   const hasSeededBuiltins = botEntries.filter((b) => builtinIds.has(b.id)).length >= 10;

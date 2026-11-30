@@ -78550,7 +78550,10 @@
       "native.lend.systemDrive": "b6b06c2c203adb69ba4ea2d18f0f71667148a7c0b1c0e591a654e75e1a53f9c5",
       "native.lend.wholeEdits.title": "c252be1bd2151faa83226c03657fe24e7e8b14797f546214307ef85e36de3c4a",
       "native.lend.wholeEdits.detail": "dda97ce5695818a9c34879baec8ca55c8b8d94d995e65dc773f36bdb4e9bb0e9",
-      "native.lend.wholeEdits.button": "a8fa19f8631eb47b7612954cd269a44618535c75c3735f8d173c46547e89bfe6"
+      "native.lend.wholeEdits.button": "a8fa19f8631eb47b7612954cd269a44618535c75c3735f8d173c46547e89bfe6",
+      "readyBots.bot.ecommerce-pricing.description": "82cb5b93c12573a2aa90b8545042a681629fe3b870fa7fbbcc932d2a76f9a68e",
+      "readyBots.bot.ecommerce-pricing.title": "60b0516e0dcebdbb36f9f25e7d8ebd07f49c3dfd7362998bd83ec3beac39febf",
+      "readyBots.bot.ecommerce-pricing.try": "2f529071d064faa1a6ca8c65577111d63445eb9e87aaf41a7d2474300cdef9be"
     },
     "tr": {
       "whop.description": "1a07cf04ef17029448d3781415cbac16d54e66b821907a40d94e0e6349710e70",

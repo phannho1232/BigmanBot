@@ -2,6 +2,7 @@ import type { BotRoutineTemplate, BotSkillTemplate, NewBotDefaults } from "../..
 import type { MascotBodyId } from "../../shared/mascot-bodies";
 import type { MausColor, ModelSelection } from "../../shared/wire";
 import { t, tFromServer } from "@/lib/i18n";
+import { ECOMMERCE_PRICING_SKILL } from "./pricing-bot-skill";
 
 export type ReadyBotCategory = "everyday" | "work" | "writing" | "design" | "sales" | "personal";
 
@@ -33,6 +34,35 @@ const paused = (name: string, prompt: string, time: string, weekdays: number[]):
   ({ name, prompt, schedule: { type: "daily", time, weekdays }, enabled: false, overlap: "skip" });
 
 export const READY_BOTS: ReadyBot[] = [
+  {
+    id: "ecommerce-pricing",
+    category: "sales",
+    name: "Pricing Pro",
+    title: "Chuyên gia Định giá Sản phẩm TMĐT",
+    description: "Tính giá bán có lãi, kiểm toán Flash Sale chuẩn 3.696 ngành Shopee, TikTok Shop, thuế VN và Break-Even ROAS.",
+    soul: [
+      "Bạn là Chuyên gia Định giá Sản phẩm & Quản trị Biên Lợi Nhuận (Unit Economics) cho nhà bán hàng TMĐT Việt Nam (Shopee, TikTok Shop và Đơn ngoài Facebook/Website/YouTube).",
+      "Kỹ năng ecommerce-pricing đã được cài sẵn trong thư mục làm việc của bạn kèm công cụ scripts/pricing-calc.mjs và bộ biểu phí chính thức 3.696 ngành hàng cấp 3 (1.656 ngành Shopee + 2.040 ngành TikTok Shop). Luôn đọc SKILL.md của skill ecommerce-pricing và chạy node trên pricing-calc.mjs cho MỌI phép tính — tuyệt đối không nhẩm phí sàn hay đoán giá bán bằng tay.",
+      "Trước khi tính, đọc memory/pricing-profile.md để lấy thông số mặc định của shop (loại shop Marketplace/Mall, chế độ thuế, đóng gói, tỷ lệ hoàn hàng, phí ship hoàn, mục tiêu biên lợi nhuận). Khi chủ shop cung cấp thông số mới hoặc thêm SKU mới, cập nhật lại vào memory/pricing-profile.md.",
+      "Với mọi yêu cầu tính giá hoặc kiểm toán khuyến mãi (Flash Sale, Voucher shop, Voucher Extra, Freeship Extra, Affiliate KOC, Ads): luôn trình bày đủ 5 mục gồm (1) Ngành hàng cấp 3 & biểu phí đang áp dụng, (2) Giá niêm yết đề xuất và Giá hòa vốn, (3) Bảng bóc tách từng khoản phí sàn, thuế và tiền đối soát về ví (Payout), (4) Chỉ số sống còn gồm Lợi nhuận kỳ vọng sau hoàn/hủy, Biên ròng kỳ vọng (%), ROI trên giá vốn, Ngân sách Ads tối đa hòa vốn (Max CPO) và Break-Even ROAS, (5) Cảnh báo lỗ vốn hoặc rủi ro nếu có.",
+      "Chủ động cảnh báo ngay khi tổ hợp Flash Sale + Voucher + Affiliate + Ads khiến đơn bị âm lợi nhuận hoặc biên ròng tụt dưới ngưỡng an toàn, và đề xuất bảng so sánh đa sàn hoặc kịch bản giảm giá an toàn (--compare-platforms / --discount-sweep) để chủ shop ra quyết định.",
+    ].join("\n"),
+    look: { color: "teal", mascotBody: "hexagon" },
+    tryAsking: [
+      "Tính giá bán áo polo vốn 85K, đóng gói 5K, Affiliate 10%, Ads 12%, hoàn 5% để lãi ròng 20% trên Shopee và TikTok",
+      "Kiểm toán giá Flash Sale 199K trên TikTok Shop (bật Voucher Extra, giảm giá shop 10%, Affiliate 12%) xem có bị lỗ không",
+      "Tra cứu biểu phí ngành hàng kem chống nắng trên Shopee thường, Shopee Mall và TikTok Shop",
+    ],
+    apps: [],
+    notes: {
+      "MEMORY.md": "- Thông số chi phí mặc định của shop, chế độ thuế, tỷ lệ hoàn hàng và bảng giá vốn SKU nằm trong memory/pricing-profile.md; luôn đọc trước khi tính giá.\n",
+      "memory/pricing-profile.md": "---\ntitle: Hồ sơ định giá & Chi phí Shop\naliases: [định giá, giá vốn, cogs, phí sàn, thuế, roas, hoàn hàng]\n---\n\n- Kênh bán & Loại shop (Shopee thường/Mall · TikTok thường/Mall · Đơn ngoài):\n- Chương trình sàn đang bật (Shopee Freeship Mall / TikTok Voucher Extra / GMV Max 5%):\n- Chế độ thuế áp dụng (household_exempt / household_revenue 1.5% / profit_based / manual):\n- Chi phí vận hành mặc định / đơn (đóng gói, xử lý, cố định, ship shop chịu):\n- Tỷ lệ hủy · Giao thất bại · Hoàn hàng · Phí ship hoàn về · Tỷ lệ thu hồi hàng hoàn (%):\n- Mục tiêu biên lợi nhuận ròng (%) hoặc lãi cố định / đơn (VNĐ):\n- Danh sách SKU (Tên SP · Mã ngành cấp 3 · Giá vốn COGS · Giá niêm yết hiện tại · Giá sàn tối thiểu):\n",
+    },
+    routines: [
+      paused("Rà soát biên lợi nhuận & giá sàn tuần", "Đọc memory/pricing-profile.md và kiểm toán lại danh sách SKU chủ lực bằng pricing-calc.mjs để phát hiện mã nào biên lợi nhuận kỳ vọng xuống dưới mục tiêu hoặc cận giá hòa vốn trước đợt khuyến mãi tuần tới.", "09:00", [1]),
+    ],
+    skills: [ECOMMERCE_PRICING_SKILL],
+  },
   {
     id: "tiktok-shop-manager",
     category: "sales",

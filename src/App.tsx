@@ -99,6 +99,7 @@ import { useChiefStepOpen } from "@/lib/default-bot";
 import { useSessionEnded } from "@/lib/session-ended";
 import { PairPage } from "./pair/PairPage";
 import { WebPanelPage } from "@/components/WebPanelPage";
+import { BotWorkspaceHost } from "@/components/bot-tools/BotWorkspaceHost";
 import { AppPreviewPanel } from "@/components/published-apps/AppPreviewPanel";
 import { FilePreviewPanel } from "@/components/FilePreviewPanel";
 import { refreshPublishedApps } from "@/lib/own-published-apps";
@@ -483,7 +484,11 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       ) : group ? (
         <GroupView key={group.id} group={group} />
       ) : bot ? (
-        <HandoffExchangeHost bot={chatBot ?? bot}><ChatView bot={chatBot ?? bot} /></HandoffExchangeHost>
+        <HandoffExchangeHost bot={chatBot ?? bot}>
+          <BotWorkspaceHost bot={chatBot ?? bot}>
+            <ChatView bot={chatBot ?? bot} />
+          </BotWorkspaceHost>
+        </HandoffExchangeHost>
       ) : noEngines ? (
         <NoEngines />
       ) : (
