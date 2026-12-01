@@ -79,7 +79,7 @@ export function botsWithLimitedServiceTools(bots: Bot[], instances: InstanceInfo
 /** Whether a hosted app's card shows: it matches the search, and the filter is All, or Connected and it isn't known to be
  * disconnected (unknown while its servers load). */
 export function hostedShown(app: HostedApp, search: string, filter: AppsFilter, connected: HostedConnections | null): boolean {
-  if (activeLocale() === "vi" && connected?.[app.id] !== true) return false;
+  if (activeLocale() === "vi" && app.id !== "composio-connect" && connected?.[app.id] !== true) return false;
   const matches = !search || `${app.label} ${app.keywords} ${t(app.description)}`.toLowerCase().includes(search.toLowerCase().trim());
   return matches && (filter === "all" || (filter === "connected" && connected?.[app.id] !== false));
 }
