@@ -3401,7 +3401,7 @@ function handleDesktopTrustedApprovalMessage(raw: unknown): boolean {
     if (!checked.ok) { respond({ ok: false, error: checked.error }); return true; }
     try {
       store.switchTaskModel(botId, threadId as string, checked.selection, message.updateBotDefault, true,
-        hostedModels?.resetTask(target.modelSelection, checked.selection));
+        hostedModels?.resetTask(target.modelSelection, checked.selection), true);
       const fresh = { ...wireBot(store.bot(botId)!), approvalMode: approvalModeFor(store.bot(botId)!) };
       broadcast({ kind: "bot", bot: fresh });
       respond({ ok: true, bot: fresh });
@@ -12107,7 +12107,7 @@ const taskRoutes = createTaskRoutes({
   cloudThreadRefusal,
   sharedWorkspaceFullAccessEnabled,
   supportsApprovalMode,
-  threadBusy, broadcast, notificationListed,
+  threadBusy, broadcast, notificationListed, newThreadStart: ownThreads.startsOn,
   publicBot,
   wireBot,
   wireTask,

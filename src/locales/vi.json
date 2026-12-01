@@ -567,6 +567,7 @@
   "modelgoOffer.line": "Một khóa API, dùng mọi mô hình.",
   "modelgoOffer.sponsor": "Nhà tài trợ",
   "modelgoOffer.getKey": "Lấy khóa ModelGo",
+  "modelgoOffer.addKey": "Thêm khóa",
   "modelgoOffer.name": "ModelGo",
   "modelgoOffer.link": "Lấy khóa",
   "cloudIntro.badge.one": "Miễn phí trong 1 ngày",
@@ -3421,7 +3422,6 @@
   "model.simple.signInForOwn": "Đăng nhập để dùng các mô hình riêng của {name}",
   "model.simple.reasoning": "Suy luận",
   "model.simple.botsModel": "Mô hình của {name}",
-  "model.simple.botsModelScope": "Mô hình của {name}, dùng trong tất cả các cuộc trò chuyện của bot này",
   "model.simple.unavailable": "Không khả dụng",
   "model.orgBlocked": "Đã bị tổ chức của bạn tắt",
   "model.simple.signIn": "Đăng nhập",
@@ -3640,6 +3640,7 @@
   "model.section.default": "Mô hình mặc định",
   "model.section.starting": "Mô hình khởi đầu cho bot mới và các luồng chat của bot.",
   "model.section.threads": "Áp dụng cho nhóm và mọi luồng chat dùng mô hình chung của bot. Một luồng chỉ giữ mô hình riêng khi bạn chọn trực tiếp trong luồng đó.",
+  "model.section.newThreads": "Các luồng mới sẽ bắt đầu bằng {model}, mô hình được chọn gần nhất trong một luồng. Chọn một mô hình tại đây cũng sẽ đổi luôn thiết lập đó.",
   "model.section.installationDefault": "Một bot mới sẽ bắt đầu bằng mô hình mặc định của bản cài đặt này trừ khi bạn chọn mô hình khác tại đây. Để tự động chuyển đổi khi mô hình này đạt giới hạn sử dụng, hãy thêm các mô hình dự phòng bên dưới.",
   "model.section.effort": "Mức suy luận",
   "model.section.startingReasoning": "Mức suy luận khởi đầu cho bot mới.",
@@ -3677,11 +3678,6 @@
   "model.variant.clearHint": "Không gửi lựa chọn suy luận; bot giữ nguyên cài đặt của phiên hoặc cấu hình gốc",
   "model.variant.clear": "Xóa lựa chọn biến thể",
   "model.variant.use": "Dùng {variant} cho mô hình này",
-  "model.scope.label": "Áp dụng thay đổi mô hình cho",
-  "model.scope.bot": "Luồng này + Mặc định bot",
-  "model.scope.thread": "Chỉ luồng này",
-  "model.scope.botHelp": "Mô hình của bot: áp dụng cho luồng này, các nhóm và mọi luồng dùng mô hình chung của bot.",
-  "model.scope.threadHelp": "Chỉ áp dụng cho luồng trò chuyện này. Luồng vẫn giữ nguyên mô hình này kể cả khi mô hình mặc định của bot thay đổi.",
   "permissions.cannotCoordinate": "Mô hình này không hỗ trợ liên hệ với các bot khác",
   "permissions.openSystemSettings": "Mở Cài đặt hệ thống",
   "permissions.chief.title": "Trưởng phòng (Chief of Staff)",
@@ -13260,6 +13256,5 @@
   "boatSignIn.notSaved": "Không thể lưu phiên đăng nhập tài khoản Boat trên máy tính này. Hãy thử lại.",
   "boatSignIn.openFailed": "Không thể mở trang đăng nhập trên trình duyệt. Hãy thử lại.",
   "boatSignIn.usesSignIn": "Máy tính đám mây đang dùng tài khoản đăng nhập này: được thiết lập sau khóa API Boat bên dưới.",
-  "boatSignIn.usesKey": "Máy tính đám mây đang dùng khóa API Boat bên dưới: được lưu sau tài khoản đăng nhập này.",
-  "modelgoOffer.addKey": "Thêm khóa"
+  "boatSignIn.usesKey": "Máy tính đám mây đang dùng khóa API Boat bên dưới: được lưu sau tài khoản đăng nhập này."
 }
