@@ -346,7 +346,13 @@ export const MuseCodeDriver: ProviderDriver<MuseConfig> = {
         catalogError = error instanceof Error ? error.message : String(error);
       } finally {
         await host?.close().catch(() => {});
-        if (cwd) rmSync(cwd, { recursive: true, force: true });
+        if (cwd) {
+          try {
+            rmSync(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+          } catch {
+            // Windows holds a spawned child's working directory briefly after exit.
+          }
+        }
       }
     };
 
