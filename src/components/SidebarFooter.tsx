@@ -5,7 +5,7 @@ import { appVersion } from "@/lib/app-links";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { SidebarDensity } from "@/lib/sidebar-preferences";
-import { useStore } from "@/state/store";
+import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 
 import { AccountMoveStatus, useAccountMoveLine } from "./AccountMove";
 import { CloudRoomCard } from "./CloudRoomCard";
@@ -20,8 +20,8 @@ import { SIMPLE_TOP_BUTTON } from "./SidebarSimpleTop";
 import { UpdateIndicator } from "./UpdateIndicator";
 
 export function SidebarVirtualOfficeButton() {
-  const { state, dispatch } = useStore();
-  const active = state.activeView === "virtual-office" && !state.pluginsOpen;
+  const active = useStoreSelector((state) => state.activeView === "virtual-office" && !state.pluginsOpen);
+  const dispatch = useStoreDispatch();
   const label = t("sidebar.nav.virtualOffice");
   return (
     <button
@@ -40,8 +40,9 @@ export function SidebarVirtualOfficeButton() {
 }
 
 export function useSimplePlace(): WorkspacePlace {
-  const { state, dispatch } = useStore();
-  return useWorkspacePlace({ cloudHome: state.config?.cloudHome === true, howTo: state.cloudHowTo, onMenuClosed: () => endCloudHowTo(dispatch) });
+  const { cloudHome, howTo } = useStoreSelector((state) => ({ cloudHome: state.config?.cloudHome === true, howTo: state.cloudHowTo }), sameFields);
+  const dispatch = useStoreDispatch();
+  return useWorkspacePlace({ cloudHome, howTo, onMenuClosed: () => endCloudHowTo(dispatch) });
 }
 
 export function SidebarPlaceStatus({ place, className }: { place: WorkspacePlace; className?: string }) {
@@ -51,10 +52,10 @@ export function SidebarPlaceStatus({ place, className }: { place: WorkspacePlace
 }
 
 function SimpleSidebarFooter({ owner, archived }: { owner: string | null; archived?: ArchivedBots }) {
-  const { state } = useStore();
+  const cloudHome = useStoreSelector((state) => state.config?.cloudHome === true);
   const place = useSimplePlace();
   const account = useSimpleAccount(place, owner, archived);
-  const move = useAccountMoveLine(state.config?.cloudHome === true);
+  const move = useAccountMoveLine(cloudHome);
   const footer = useRef<HTMLDivElement>(null);
   // The move's words open the account menu just below them, where the move's row is.
   const openAccount = () => footer.current?.querySelector("[data-sidebar-account]")?.closest("button")?.click();
@@ -107,7 +108,7 @@ export function SidebarFooter({ density, simple = false, owner = null, archived,
   toolsCollapsed: boolean;
   onToggleTools?: () => void;
 }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const automationsNeedYou = useAutomationsNeedYou();
   if (simple) return <SimpleSidebarFooter owner={owner} archived={archived} />;
   const icons = density === "icons";

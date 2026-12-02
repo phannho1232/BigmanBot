@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Calculator } from "lucide-react";
 import { PricingProWorkspace } from "@/components/lazy-screens";
 import { useBotToolView } from "@/lib/bot-tool-views";
-import { useStore, type Bot } from "@/state/store";
+import type { Bot } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-select";
 
 type WorkspaceMode = "tool" | "chat";
 
@@ -15,7 +16,7 @@ export function BotWorkspaceHost({
   bot: Bot;
   children: ReactNode;
 }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const toolView = useBotToolView(bot);
 
   const [mode, setMode] = useState<WorkspaceMode>(() => {
