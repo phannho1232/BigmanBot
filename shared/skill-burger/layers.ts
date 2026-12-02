@@ -4,7 +4,7 @@
 import { connectorCallsIn } from "../outbound.ts";
 import { isReadOnlyAction } from "../connector-scopes.ts";
 import { isConnectedAppsServer } from "../own-apps.ts";
-import { parseRunCommand } from "../run-command.ts";
+import { parseRunCommand, unwrapPowerShellCommand } from "../run-command.ts";
 import { nameIsCommand } from "../tool-name.ts";
 import { PLAIN_APP_TOOL } from "./apps.ts";
 
@@ -340,13 +340,14 @@ function layersIn(message: RunMessage, live: ReadonlySet<string>): RawLayer[] {
   const command = text(tool.summary) ?? text(input?.command) ?? (nameIsCommand(tool.name) ? tool.name : undefined);
   if (command && (bare === "Bash" || bare === "shell" || bare === "vm_exec" || /^(?:exec_command|run_shell_command|bash|terminal)$/i.test(bare) || nameIsCommand(tool.name) || text(input?.command))) {
     const full = text(input?.command) ?? command;
-    const parsed = parseRunCommand(full);
-    const writes = redirectTarget(full);
-    const fetches = FETCH.test(full);
+    const inner = unwrapPowerShellCommand(full) ?? full;
+    const parsed = parseRunCommand(inner);
+    const writes = redirectTarget(inner);
+    const fetches = FETCH.test(inner);
     if (!parsed && !writes && !fetches) return [];
     const cwd = text(input?.cwd);
     const fetchOnly = !parsed && !writes;
-    const words = fetchOnly ? hostOf(/https?:\/\/[^\s"'<>]+/.exec(full)?.[0] ?? "") || shellLine(full) : shellLine(full);
+    const words = fetchOnly ? hostOf(/https?:\/\/[^\s"'<>]+/.exec(inner)?.[0] ?? "") || shellLine(inner) : shellLine(inner);
     return [{ ...base, id: message.id, kind: "shell", tool: bare === "vm_exec" ? "vm_exec" : "shell", words, read: fetchOnly, replay: clipped ? "ai" : "exact", args: { command: full, ...(cwd ? { cwd } : {}) } }];
   }
   return [];
@@ -402,7 +403,7 @@ const SETUP = /^(?:cd(?:\s|$)|pwd$|mkdir -p \.?$|echo\b(?![^>]*>)|set -\w+$|expo
 
 /** A command as its layer reads: its first real segment (past cd, pwd and the like), cut at 60 characters. */
 function shellLine(command: string): string {
-  const clean = command.replace(CONVERSATION_FOLDER, ".").trim();
+  const clean = (unwrapPowerShellCommand(command) ?? command).replace(CONVERSATION_FOLDER, ".").trim();
   const segments = clean.split(/\s*(?:&&|\|\||;|\r?\n)\s*/).map((one) => one.replace(/\s*2>\/dev\/null$/, "").replace(/^[({]\s*/, "").trim()).filter(Boolean);
   const line = (segments.find((one) => !SETUP.test(one)) ?? segments[0] ?? clean).replace(/\s+/g, " ");
   return line.length > 60 ? `${line.slice(0, 59)}…` : line;

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { appFrame, createExecutors, shellQuote } from "./executors.ts";
+import { parseRunCommand, unwrapPowerShellCommand } from "../../shared/run-command.ts";
 import { draftWorkflow } from "../../shared/skill-burger/draft.ts";
 import type { RunMessage } from "../../shared/skill-burger/layers.ts";
 import { startRun } from "./runner.ts";
@@ -121,6 +122,80 @@ describe("where a Skill Burger's steps run", () => {
       for (const [name, content] of Object.entries(expected)) {
         expect(readFileSync(join(cwd, name), "utf8")).toBe(content);
       }
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it("unwraps Codex Windows PowerShell wrappers, ignores read-only cmdlets in drafts, and skips legacy unused reads", async () => {
+    const wrappedRead = "\"C:\\\\Windows\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command \"Get-Content -LiteralPath 'C:\\\\missing\\\\skills\\\\browser-messaging\\\\SKILL.md'\"";
+    const wrappedPython = "\"C:\\\\Windows\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command 'python -X utf8 tao_bao_cao.py'";
+    expect(unwrapPowerShellCommand(wrappedRead)).toBe("Get-Content -LiteralPath 'C:\\missing\\skills\\browser-messaging\\SKILL.md'");
+    expect(parseRunCommand(wrappedRead)).toBeUndefined();
+    expect(unwrapPowerShellCommand(wrappedPython)).toBe("python -X utf8 tao_bao_cao.py");
+    expect(parseRunCommand(wrappedPython)).toMatchObject({ label: "python" });
+
+    const draft = draftWorkflow([
+      { id: "ask", role: "user", kind: "text", text: "Open Zalo and export report" },
+      { id: "m1", role: "bot", kind: "activity", tool: { name: "shell", ok: true, input: JSON.stringify({ command: wrappedRead }) } },
+      { id: "m2", role: "bot", kind: "activity", tool: { name: "agent_browser_open", ok: true, input: JSON.stringify({ url: "https://chat.zalo.me/" }) } },
+      { id: "m3", role: "bot", kind: "activity", tool: { name: "shell", ok: true, input: JSON.stringify({ command: wrappedPython }) } },
+    ]);
+    expect(draft?.workflow.steps).toEqual([
+      { id: "s1", kind: "browser", where: "browser", label: "Open chat.zalo.me", action: "open", url: "https://chat.zalo.me/" },
+      { id: "s2", kind: "shell", where: "bot", label: "Run python -X utf8 tao_bao_cao.py", run: "python -X utf8 tao_bao_cao.py" },
+    ]);
+
+    const cwd = folder();
+    try {
+      const opened: string[] = [];
+      const result = await startRun({
+        name: "legacy-zalo",
+        botId: "b",
+        threadId: "t",
+        sha256: "test",
+        workflow: {
+          version: 1,
+          summary: "Open Zalo",
+          args: {},
+          steps: [
+            { id: "s1", kind: "shell", where: "bot", label: "Run powershell", run: wrappedRead, cwd: "." },
+            { id: "s2", kind: "browser", where: "browser", label: "Open chat.zalo.me", action: "open", url: "https://chat.zalo.me/" },
+          ],
+        },
+      }, {
+        exec: {
+          ...createExecutors({ botId: "b", cwd, internal: async (_kind, _path, body) => { opened.push(String((body as { params?: { arguments?: { url?: string } } })?.params?.arguments?.url ?? "")); return { ok: true, body: { result: { content: [{ type: "text", text: "Opened" }] } } }; } }),
+        },
+        events: { started() {}, ended() {} },
+        save() {},
+      });
+      expect(result).toMatchObject({ ok: true, status: "ok" });
+      expect(result.steps).toEqual([
+        { id: "s1", label: "Run powershell", state: "skipped" },
+        { id: "s2", label: "Open chat.zalo.me", state: "done" },
+      ]);
+      expect(opened).toEqual(["https://chat.zalo.me/"]);
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it.runIf(process.platform === "win32")("runs wrapped and plain PowerShell commands on Windows with UTF-8 and safe OMB_ARG_ bindings", async () => {
+    const cwd = folder();
+    try {
+      const exec = createExecutors({ botId: "b", cwd, internal: async () => ({ ok: false, body: {} }) });
+      const value = "xin chào $(Get-Date) `x`";
+      const ran = await exec.shell({
+        command: "\"C:\\\\Windows\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command '[Console]::Out.Write($OMB_ARG_NOTE)'",
+        env: { OMB_ARG_NOTE: value },
+        where: "bot",
+        tool: "shell",
+        signal: signal(),
+        maxBytes: 1_000,
+      });
+      expect(ran).toEqual({ ok: true, output: value });
+      expect(await exec.shell({ command: "exit 3", env: {}, where: "bot", tool: "shell", signal: signal(), maxBytes: 1_000 })).toMatchObject({ ok: false });
     } finally {
       rmSync(cwd, { recursive: true, force: true });
     }

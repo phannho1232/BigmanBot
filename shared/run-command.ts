@@ -1,6 +1,90 @@
 // What a shell command does, read from its text: the run card names the commands that change something, never the reads.
 
-const SEGMENT = /\s*(?:&&|\|\||;|\||\r?\n)\s*/;
+const ESCAPED_IN_QUOTES = new Set(["\"", "\\", "$", "`"]);
+const POWERSHELL_BIN = /^(?:powershell|pwsh)(?:\.exe)?$/i;
+const POWERSHELL_NO_VALUE_FLAG = /^-(?:noprofile|nop|noninteractive|noni|nologo|nol|sta|mta)$/i;
+const POWERSHELL_VALUE_FLAG = /^-(?:executionpolicy|ep|windowstyle|w|inputformat|if|outputformat|of)$/i;
+const POWERSHELL_COMMAND_FLAG = /^-(?:command|c)$/i;
+
+/** Codex and Claude on Windows report inline PowerShell calls as POSIX-quoted argv (`"C:\\...\\powershell.exe" -Command '...'`). */
+export function unwrapPowerShellCommand(command: string): string | null {
+  const trimmed = command.trim();
+  const tokens: Array<{ text: string; rawStart: number }> = [];
+  let word = "";
+  let started = false;
+  let rawStart = 0;
+  let quote: string | null = null;
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const c = trimmed[i]!;
+    if (quote) {
+      if (c === quote) quote = null;
+      else if (c === "\\" && quote === "\"" && ESCAPED_IN_QUOTES.has(trimmed[i + 1] ?? "")) word += trimmed[++i];
+      else word += c;
+      continue;
+    }
+    if (c === "'" || c === "\"") {
+      if (!started) rawStart = i;
+      quote = c;
+      started = true;
+      continue;
+    }
+    if (/[;|&<>\r\n]/.test(c)) return null;
+    if (/\s/.test(c)) {
+      if (started) tokens.push({ text: word, rawStart });
+      word = "";
+      started = false;
+      continue;
+    }
+    if (!started) rawStart = i;
+    word += c;
+    started = true;
+  }
+  if (quote !== null) return null;
+  if (started) tokens.push({ text: word, rawStart });
+  if (tokens.length < 2 || !POWERSHELL_BIN.test(basenameOf(tokens[0]!.text))) return null;
+  let i = 1;
+  while (i < tokens.length) {
+    const flag = tokens[i]!.text;
+    if (POWERSHELL_COMMAND_FLAG.test(flag)) {
+      const rest = tokens.slice(i + 1);
+      if (rest.length === 0) return null;
+      return rest.length === 1 ? rest[0]!.text : trimmed.slice(rest[0]!.rawStart).trim();
+    }
+    if (POWERSHELL_NO_VALUE_FLAG.test(flag)) i += 1;
+    else if (POWERSHELL_VALUE_FLAG.test(flag)) i += 2;
+    else return null;
+  }
+  return null;
+}
+
+function splitTopSegments(command: string): string[] {
+  const out: string[] = [];
+  let current = "";
+  let quote: string | null = null;
+  let depth = 0;
+  for (let i = 0; i < command.length; i += 1) {
+    const c = command[i]!;
+    if (quote) {
+      current += c;
+      if (c === quote) quote = null;
+      else if (c === "\\" && quote === "\"" && i + 1 < command.length) current += command[++i]!;
+      continue;
+    }
+    if (c === "'" || c === "\"" || c === "`") { quote = c; current += c; continue; }
+    if (c === "\\" && i + 1 < command.length) { current += c + command[++i]!; continue; }
+    if (c === "(") depth += 1;
+    else if (c === ")") depth = Math.max(0, depth - 1);
+    const redirect = c === "&" && (command[i - 1] === ">" || command[i - 1] === "<" || command[i + 1] === ">");
+    if (depth === 0 && !redirect && (c === ";" || c === "|" || c === "&" || c === "\n" || c === "\r")) {
+      if (current.trim()) out.push(current.trim());
+      current = "";
+      continue;
+    }
+    current += c;
+  }
+  if (current.trim()) out.push(current.trim());
+  return out;
+}
 const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 const WRAPPER = new Set(["env", "sudo"]);
 const WRAPPER_VALUE_FLAG = new Set(["-u", "-g", "-C"]);
@@ -61,13 +145,22 @@ function subcommandOf(rest: string[], cli: string): string {
 }
 
 export function parseControlCommand(command: string): { subcommand: string; dryRun: boolean } | undefined {
-  for (const segment of command.split(SEGMENT)) {
+  const target = unwrapPowerShellCommand(command) ?? command;
+  for (const segment of splitTopSegments(target)) {
     const argv = strip(segment.split(/\s+/).filter(Boolean), true);
     const cli = argv.length > 0 ? cliTokenOf(argv[0]) : undefined;
     if (cli) return { subcommand: subcommandOf(argv.slice(1), cli), dryRun: DRY_RUN.test(segment) };
   }
   return undefined;
 }
+
+const POWERSHELL_READ = new Set([
+  "get-content", "gc", "get-childitem", "gci", "dir", "get-item", "gi", "get-itemproperty", "gp",
+  "get-location", "gl", "test-path", "resolve-path", "split-path", "join-path", "select-string", "sls",
+  "select-object", "where-object", "measure-object", "sort-object", "group-object", "format-table", "ft",
+  "format-list", "fl", "out-string", "convertto-json", "convertfrom-json", "get-date", "get-command", "gcm",
+  "get-help", "get-process", "gps", "get-filehash", "write-output", "write-host",
+]);
 
 const READ_PROGRAM = new Set([
   "cat", "less", "more", "head", "tail", "wc", "stat", "file", "du", "df", "ls", "tree", "find",
@@ -150,10 +243,22 @@ function mutatesOverHttp(rest: string[]): boolean {
   return false;
 }
 
+function hasFileWriteRedirect(argv: string[]): boolean {
+  for (let i = 0; i < argv.length; i += 1) {
+    const token = argv[i]!;
+    if (!/^\d*>>?/.test(token) || /^\d*>&/.test(token)) continue;
+    const inline = token.replace(/^\d*>>?/, "");
+    const target = unquote(inline || argv[i + 1] || "");
+    if (target && target !== "$null" && !target.startsWith("/dev/") && !/^nul$/i.test(target)) return true;
+  }
+  return false;
+}
+
 function isRead(argv: string[]): boolean {
   if (argv.length === 0) return true;
+  if (hasFileWriteRedirect(argv)) return false;
   const program = basenameOf(argv[0]);
-  if (READ_PROGRAM.has(program)) return true;
+  if (READ_PROGRAM.has(program) || POWERSHELL_READ.has(program.toLowerCase())) return true;
   const rest = argv.slice(1);
   switch (program) {
     case "sed":
@@ -183,9 +288,10 @@ function labelOf(argv: string[]): string {
 }
 
 export function parseRunCommand(command: string): { label: string; verified: boolean; dryRun: boolean } | undefined {
-  const control = parseControlCommand(command);
+  const target = unwrapPowerShellCommand(command) ?? command;
+  const control = parseControlCommand(target);
   if (control) return { label: control.subcommand, verified: true, dryRun: control.dryRun };
-  for (const segment of command.split(SEGMENT)) {
+  for (const segment of splitTopSegments(target)) {
     const argv = strip(segment.split(/\s+/).filter(Boolean), false);
     if (isRead(strip(argv, true))) continue;
     return { label: labelOf(argv), verified: false, dryRun: DRY_RUN.test(segment) };

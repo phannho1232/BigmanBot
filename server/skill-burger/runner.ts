@@ -8,7 +8,9 @@
 import { randomUUID } from "node:crypto";
 
 import { caseOf, teammateNames, type Workflow, type WorkflowRef, type WorkflowStep } from "../../shared/skill-burger/format.ts";
+import { redirectTarget } from "../../shared/skill-burger/layers.ts";
 import { redactSecretsInText } from "../../shared/redact.ts";
+import { parseRunCommand, unwrapPowerShellCommand } from "../../shared/run-command.ts";
 import { appMeta } from "../../shared/skill-burger/apps.ts";
 import { handedComputerPrompt, type ComputerOutcome, type ComputerStep, type ComputerStepDeps } from "./computer-step.ts";
 import { collect, matchTeammates, missingPrompt, readReassignment, readReview, repliesText, reviewPrompt, sendRound, type DelegateExecutors, type DelegationState } from "./delegate-step.ts";
@@ -136,6 +138,21 @@ export function resolve(node: unknown, args: Record<string, unknown>, results: R
   if (Array.isArray(node)) return node.map((item) => resolve(item, args, results));
   if (isRecord(node)) return Object.fromEntries(Object.entries(node).map(([key, value]) => [key, resolve(value, args, results)]));
   return node;
+}
+
+function referencesStep(node: unknown, stepId: string): boolean {
+  if (Array.isArray(node)) return node.some((item) => referencesStep(item, stepId));
+  if (!isRecord(node)) return false;
+  if (node.$step === stepId) return true;
+  return Object.values(node).some((child) => referencesStep(child, stepId));
+}
+
+function isUnusedWrappedReadStep(workflow: Workflow, index: number): boolean {
+  const step = workflow.steps[index]!;
+  if (step.kind !== "shell" || step.check || index >= workflow.steps.length - 1) return false;
+  if (!unwrapPowerShellCommand(step.run)) return false;
+  if (parseRunCommand(step.run) || redirectTarget(step.run) || /https?:\/\//i.test(step.run)) return false;
+  return !workflow.steps.slice(index + 1).some((later) => referencesStep(later, step.id));
 }
 
 const asText = (value: unknown): string => (value === undefined || value === null ? "" : typeof value === "string" ? value : JSON.stringify(value));
@@ -338,6 +355,11 @@ export async function runFrom(state: Omit<RunState, "waiting" | "createdAt"> & {
       return startDelegation(step, chosen);
     }
 
+    if (isUnusedWrappedReadStep(workflow, index)) {
+      deps.events.started(id, name, step);
+      end(step, { state: "skipped" });
+      continue;
+    }
     deps.events.started(id, name, step);
     const limit = step.timeoutMs ?? STEP_TIMEOUT_MS;
     const outcome = await timed(limit, deps.signal, (signal) => execute(step, args, results, deps.exec, signal))

@@ -3,9 +3,10 @@
 // box (spawnCli as "bot"); one on its cloud computer goes through that computer's own route; an app action goes through
 // the connectors gate (grants, read or write scope, team rules) with a capability for this turn; a page opens in the
 // bot's own browser through its route; a file is written only inside the conversation's folder.
-import { closeSync, constants, lstatSync, mkdirSync, openSync, realpathSync, writeFileSync } from "node:fs";
-import { dirname, isAbsolute, relative, resolve as resolvePath, sep } from "node:path";
+import { closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, realpathSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve as resolvePath, sep } from "node:path";
 
+import { unwrapPowerShellCommand } from "../../shared/run-command.ts";
 import { appToolCall } from "../connector-app-tools.ts";
 import { toolData } from "../connected-reads.ts";
 import { killCliTree, spawnCli } from "../procs.ts";
@@ -110,15 +111,40 @@ function commandPath(): string {
   return parts.join(":");
 }
 
-function defaultShell(): NonNullable<ExecutorContext["shell"]> {
+function windowsPowerShell(): string {
+  const sys = process.env.SystemRoot || process.env.windir;
+  if (sys) {
+    const candidate = join(sys, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+    if (existsSync(candidate)) return candidate;
+  }
+  return "powershell.exe";
+}
+
+function windowsPowerShellScript(script: string, env: Record<string, string>): string {
+  const inner = unwrapPowerShellCommand(script) ?? script;
+  const bindings = Object.keys(env)
+    .filter((name) => /^OMB_ARG_[A-Z0-9_]+$/.test(name))
+    .map((name) => `$${name} = $env:${name}`)
+    .join("; ");
+  return [
+    "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $OutputEncoding = [System.Text.Encoding]::UTF8",
+    ...(bindings ? [bindings] : []),
+    "$global:LASTEXITCODE = 0",
+    inner,
+    "if ($LASTEXITCODE) { exit $LASTEXITCODE }",
+    "if (-not $?) { exit 1 }",
+  ].join("\n");
+}
+
+function defaultShell(env: Record<string, string>): NonNullable<ExecutorContext["shell"]> {
   return process.platform === "win32"
-    ? { command: process.env.ComSpec || "cmd.exe", args: (script) => ["/d", "/s", "/c", script] }
+    ? { command: windowsPowerShell(), args: (script) => ["-NoProfile", "-NonInteractive", "-Command", windowsPowerShellScript(script, env)] }
     : { command: "/bin/sh", args: (script) => ["-c", script] };
 }
 
 /** Runs `script` as the bot, in its box where the box is on, and collects up to `maxBytes` of each stream. */
 function runInBox(context: ExecutorContext, input: Parameters<StepExecutors["shell"]>[0]): Promise<ExecResult> {
-  const shell = context.shell ?? defaultShell();
+  const shell = context.shell ?? defaultShell(input.env);
   return new Promise((done) => {
     let child: ReturnType<typeof spawnCli>;
     try {

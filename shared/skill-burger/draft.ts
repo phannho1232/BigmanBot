@@ -6,6 +6,7 @@
 // rounds of fixes the run took; the review that closed the run is an AI step. No secret is written down.
 import { redactSecretsInText } from "../redact.ts";
 import { COMPUTER_MAX_ACTIONS, DELEGATE_MAX_ROUNDS, textLine, type ComputerAction, type Workflow, type WorkflowRef, type WorkflowStep, type WorkflowTeammate, type WorkflowText } from "./format.ts";
+import { unwrapPowerShellCommand } from "../run-command.ts";
 import { appMeta, BARE_READ } from "./apps.ts";
 import { computerLabel, placeWhere, type DeskRecording } from "./computer.ts";
 import { askOf, askTextOf, burgerLayers, burgerWorthy, type BurgerLayer, type RunMessage } from "./layers.ts";
@@ -388,7 +389,8 @@ class Drafter {
       });
     } else if (layer.kind === "shell") {
       const cwd = typeof layer.args.cwd === "string" ? layer.args.cwd.replace(CONVERSATION_FOLDER, ".") : undefined;
-      this.steps.push({ id, kind: "shell", label: label.replace(CONVERSATION_FOLDER, "."), run: this.shell(command.replace(CONVERSATION_FOLDER, ".")), ...(cwd ? { cwd } : {}) });
+      const body = layer.where === "bot" ? (unwrapPowerShellCommand(command) ?? command) : command;
+      this.steps.push({ id, kind: "shell", label: label.replace(CONVERSATION_FOLDER, "."), run: this.shell(body.replace(CONVERSATION_FOLDER, ".")), ...(cwd ? { cwd } : {}) });
     } else if (layer.kind === "file") {
       const content = String(layer.args.content ?? "");
       const path = String(layer.args.path).replace(CONVERSATION_FOLDER, ".");
