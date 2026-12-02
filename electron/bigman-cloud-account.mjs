@@ -104,12 +104,12 @@ function normalizeBigmanServers(servers, orders) {
       const id = String(srv.id);
       seenIds.add(id);
       const origin = normalizeServerOrigin(srv);
-      const isReady = srv.status === "active" && srv.bootstrap_status === "ready" && Boolean(origin);
+      const isReady = (srv.status === "running" || srv.status === "active") && srv.bootstrap_status === "ready" && Boolean(origin);
       const status = isReady
         ? "ready"
-        : srv.status === "suspended" || srv.power_status === "stopped"
+        : srv.status === "suspended" || srv.status === "stopped" || srv.power_status === "stopped"
           ? "stopped"
-          : srv.status === "failed" || srv.bootstrap_status === "failed"
+          : srv.status === "failed" || srv.status === "error" || srv.bootstrap_status === "failed"
             ? "failed"
             : "provisioning";
       const domain =
@@ -366,7 +366,7 @@ export function createBigmanCloudAccountClient({
 
       const [subRes, roleRes, serversRes, ordersRes] = await Promise.all([
         requestJson(
-          `${BIGMAN_SUPABASE_URL}/rest/v1/subscriptions?user_id=eq.${encodeURIComponent(uid)}&select=plan_code,status,billing_cycle,started_at,expires_at`,
+          `${BIGMAN_SUPABASE_URL}/rest/v1/subscriptions?user_id=eq.${encodeURIComponent(uid)}&select=plan_code,status,billing_cycle,start_date,expires_at`,
           { method: "GET", headers: supabaseHeaders(accessToken) },
         ).catch(() => ({ ok: false, body: null })),
         requestJson(

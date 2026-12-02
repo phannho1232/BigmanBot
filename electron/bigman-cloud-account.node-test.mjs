@@ -53,12 +53,15 @@ describe("bigman-cloud-account", () => {
         return new Response(JSON.stringify({ id: "user_uuid_12345678", email: "vip@bigmanbot.com" }), { status: 200 });
       }
       if (href.startsWith(`${BIGMAN_SUPABASE_URL}/rest/v1/subscriptions`)) {
+        assert.match(href, /start_date/);
+        assert.doesNotMatch(href, /started_at/);
         return new Response(
           JSON.stringify([
             {
               plan_code: "pro",
               status: "active",
               billing_cycle: "monthly",
+              start_date: "2026-12-01T00:00:00Z",
               expires_at: "2027-01-01T00:00:00Z",
             },
           ]),
@@ -79,7 +82,7 @@ describe("bigman-cloud-account", () => {
               domain: "vip-cloud.bigmanbot.com",
               origin: "https://vip-cloud.bigmanbot.com",
               ip_address: "103.1.2.3",
-              status: "active",
+              status: "running",
               power_status: "running",
               bootstrap_status: "ready",
               date_end: "2027-01-01T00:00:00Z",
