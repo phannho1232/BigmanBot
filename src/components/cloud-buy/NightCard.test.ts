@@ -5,10 +5,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MAUS_COLOR_NAMES } from "@/lib/mascot";
 
-type Seen = { color: string; state: string; animated: boolean; trackPointer?: boolean; size: number };
+type Seen = { bot: { color: string }; state: string; animated: boolean; trackPointer?: boolean; size: number };
 vi.mock("@/components/Avatar", () => ({
-  MausAvatar: ({ color, state, animated, trackPointer, size: _size, ...choreography }: Seen) => createElement("i", {
-    "data-maus": color, "data-state": state, "data-animated": String(animated), "data-pointer": String(trackPointer),
+  BotAvatar: ({ bot, state, animated, trackPointer, size: _size, ...choreography }: Seen) => createElement("i", {
+    "data-maus": bot.color, "data-state": state, "data-animated": String(animated), "data-pointer": String(trackPointer),
     "data-extra": Object.keys(choreography).join(",") }),
 }));
 const { NightCard } = await import("./NightCard");

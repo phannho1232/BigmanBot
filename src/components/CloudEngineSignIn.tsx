@@ -1,6 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ArrowUpRight, Check, Info, KeyRound, RefreshCw } from "lucide-react";
-import { MausAvatar } from "@/components/Avatar";
 import { startCloudSetup } from "@/components/CloudIntent";
 import { engineReady } from "@/components/EngineLibrary";
 import { EngineCheckLine, useEngineLiveCheck } from "@/components/EngineLiveCheck";
@@ -11,7 +10,6 @@ import { productName } from "@/lib/brand";
 import { reopenCloudIntent, setPendingIntent, useCloudIntent } from "@/lib/cloud-intent";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import type { MausMotion, MausState } from "@/lib/mascot";
 import { withViewTransition } from "@/components/onboarding/view-transition";
 import type { InstanceInfo } from "@/state/store";
 import { useStoreRef } from "@/state/store-ref";
@@ -172,28 +170,17 @@ export function CloudEngineSignIn() {
   }), sameFields);
   const store = useStoreRef();
   const dispatch = useStoreDispatch();
-  const [motion, setMotion] = useState<{ kind: MausMotion; key: number }>({ kind: "none", key: 0 });
-  // One frame late: a motion issued in the avatar's mounting commit is lost.
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => setMotion({ kind: "arrive", key: 1 }));
-    return () => cancelAnimationFrame(frame);
-  }, []);
   const { pending } = useCloudIntent();
   const [handing, setHanding] = useState(false);
   useEffect(() => {
     if (!pending || !ready) return;
     setHanding(true);
-    setMotion({ kind: "success", key: 2 });
     const timer = setTimeout(() => {
       if (!startCloudSetup(pending, store.state(), dispatch)) setPendingIntent(null);
     }, 1200);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending, ready]);
-  let face: MausState = "curious";
-  if (handing) face = "proud";
-  else if (engines.checking) face = "searching";
-  else if (engines.open) face = "listening";
 
   return (
     <main data-cloud-sign-in className="relative flex h-full min-w-0 flex-1 flex-col overflow-y-auto bg-app">
@@ -203,7 +190,7 @@ export function CloudEngineSignIn() {
       />
       <div className="stagger relative mx-auto flex w-full max-w-[540px] flex-col px-6 pb-12 pt-[clamp(48px,10vh,112px)]">
         <div className="animate-rise flex flex-col items-center text-center" style={staggerIndex(0)}>
-          <MausAvatar color="green" state={face} motion={motion.kind} motionKey={motion.key} size={64} label={productName()} />
+          <img src="/app-icon.svg" alt={productName()} width={64} height={64} className="size-16 object-contain" />
         </div>
         {pending && (
           <figure data-cloud-intent-pending className="mt-6 rounded-2xl bg-composer px-4 pb-3 pt-2.5 ring-1 ring-composer-ring" style={{ viewTransitionName: "cloud-intent" }}>
