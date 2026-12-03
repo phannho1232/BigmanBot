@@ -68,7 +68,7 @@ afterEach(() => {
   host.remove();
 });
 
-describe("the browser panel's footer menus", () => {
+describe("the browser panel's header menus", () => {
   it("updates the available menu height as the panel or toolbar is resized", () => {
     const observers: Array<{ measure: () => void; observe: ReturnType<typeof vi.fn> }> = [];
     vi.stubGlobal("ResizeObserver", class {
@@ -76,7 +76,7 @@ describe("the browser panel's footer menus", () => {
       disconnect = vi.fn();
       constructor(measure: () => void) { observers.push({ measure, observe: this.observe }); }
     });
-    let triggerTop = 153;
+    let triggerTop = 65;
     const bounds = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
       if (this.matches("[data-browser-transport]")) return new DOMRect(0, 20, 620, 178);
       if (this.matches("summary")) return new DOMRect(0, triggerTop, 28, 28);
@@ -84,13 +84,13 @@ describe("the browser panel's footer menus", () => {
     });
     try {
       flushSync(() => root.render(createElement(LiveBrowser, { key: "measured", bot })));
-      const footer = panel().querySelector<HTMLElement>("[data-browser-footer]")!;
-      expect(footer.style.getPropertyValue("--browser-menu-room")).toBe("133px");
+      const header = panel().querySelector<HTMLElement>("[data-browser-header]")!;
+      expect(header.style.getPropertyValue("--browser-menu-room")).toBe("105px");
       const observer = observers.find(({ observe }) => observe.mock.calls.some(([element]) => element === panel()));
-      expect(observer?.observe).toHaveBeenCalledWith(footer);
-      triggerTop = 108;
+      expect(observer?.observe).toHaveBeenCalledWith(header);
+      triggerTop = 85;
       observer!.measure();
-      expect(footer.style.getPropertyValue("--browser-menu-room")).toBe("88px");
+      expect(header.style.getPropertyValue("--browser-menu-room")).toBe("85px");
     } finally {
       bounds.mockRestore();
       vi.unstubAllGlobals();
@@ -99,14 +99,14 @@ describe("the browser panel's footer menus", () => {
 });
 
 describe("the browser panel's Maximize", () => {
-  it("puts navigation and browser controls below the centered page", () => {
+  it("puts navigation and browser controls above the centered page", () => {
     const page = panel().querySelector("[data-browser-page]")!;
-    const footer = panel().querySelector("[data-browser-footer]")!;
-    expect(page.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(footer.querySelector("form input")).not.toBeNull();
-    expect(footer.contains(maximizeButton())).toBe(true);
-    expect(footer.contains(host.querySelector('[aria-label="Full screen"]'))).toBe(true);
-    expect(footer.contains(panel().querySelector("[data-pill]"))).toBe(true);
+    const header = panel().querySelector("[data-browser-header]")!;
+    expect(header.compareDocumentPosition(page) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(header.querySelector("form input")).not.toBeNull();
+    expect(header.contains(maximizeButton())).toBe(true);
+    expect(header.contains(host.querySelector('[aria-label="Full screen"]'))).toBe(true);
+    expect(header.contains(panel().querySelector("[data-pill]"))).toBe(true);
   });
 
   it("overlays the window from the control, then Escape restores the panel without closing a dialog beneath", async () => {
