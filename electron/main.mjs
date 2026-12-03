@@ -96,7 +96,7 @@ import { createHostScreenLease } from "./host-screen-lease.mjs";
 import { acquireDataDirLease } from "./data-dir-lease.mjs";
 import { reviveAfterFailedSwitch, switchLocalEnvironment } from "./environment-switch.mjs";
 import { createManagedDesktopClient, createManagedDesktopRelay, createManagedDesktopStore } from "./managed-desktop.mjs";
-import { CHECKOUT_SOURCES, cloudMenuSublabel, bigmanCloudTarget as cloudTarget, createBigmanCloudAccountClient as cloudAccountClient, createCloudAccountStore } from "./bigman-cloud-account.mjs";
+import { BIGMAN_SUPABASE_STORAGE_KEY, CHECKOUT_SOURCES, cloudMenuSublabel, bigmanCloudTarget as cloudTarget, createBigmanCloudAccountClient as cloudAccountClient, createCloudAccountStore } from "./bigman-cloud-account.mjs";
 import { installCloudPlanIpc } from "./cloud-plan-ipc.mjs";
 import { cloudLinkOpensSheet, colorDotIcons, createCloudLook, createCloudReadyNotice, installCloudBuy, lookFile } from "./cloud-buy.mjs"; import { unreadBadgeIcon } from "./color-dot.mjs";
 import { createTrialNotices } from "./cloud-trial-notice.mjs";
@@ -893,7 +893,7 @@ function openBigmanAuthWindow({ url, onAbort }) {
                 const at = p.get("access_token");
                 if (at) return { accessToken: at, refreshToken: p.get("refresh_token") || "", expiresIn: Number(p.get("expires_in")) || 3600 };
               }
-              const raw = localStorage.getItem("sb-djokqsynkwoqpfyowbuz-auth-token");
+              const raw = localStorage.getItem(${JSON.stringify(BIGMAN_SUPABASE_STORAGE_KEY)});
               if (raw) {
                 const parsed = JSON.parse(raw);
                 if (parsed && typeof parsed.access_token === "string") {

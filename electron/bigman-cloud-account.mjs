@@ -4,8 +4,9 @@ import { CHECKOUT_SOURCES, cloudMenuSublabel, cloudPlanSnapshot, createCloudAcco
 export { CHECKOUT_SOURCES, cloudMenuSublabel, cloudPlanSnapshot, createCloudAccountStore };
 
 export const BIGMAN_WEB_ORIGIN = "https://bigmanbot.com";
-export const BIGMAN_SUPABASE_URL = "https://djokqsynkwoqpfyowbuz.supabase.co";
-export const BIGMAN_SUPABASE_ANON_KEY = "sb_publishable_Sl17AdoCGFrcrnrZ0E9yqQ_b8HpCs8f";
+export const BIGMAN_SUPABASE_URL = "https://cyeggdshqkqgoeptccyo.supabase.co";
+export const BIGMAN_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN5ZWdnZHNocWtxZ29lcHRjY3lvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYyNjc1MjQsImV4cCI6MjExMTg0MzUyNH0.AnOnYoSKbuueXUzoARq0VQtEWi509nSC8b7Ggn4_6e8";
+export const BIGMAN_SUPABASE_STORAGE_KEY = `sb-${new URL(BIGMAN_SUPABASE_URL).hostname.split(".")[0]}-auth-token`;
 
 export function bigmanCloudTarget() {
   return {
