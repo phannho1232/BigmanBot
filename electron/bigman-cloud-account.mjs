@@ -123,6 +123,7 @@ function normalizeBigmanServers(servers, orders) {
       const expiresAt = typeof srv.date_end === "string" && Number.isFinite(Date.parse(srv.date_end)) ? Date.parse(srv.date_end) : null;
       list.push({
         id,
+        vpsId: typeof srv.vps_id === "string" && srv.vps_id.trim() ? srv.vps_id.trim() : null,
         name: (typeof srv.name === "string" && srv.name.trim()) || (typeof srv.subdomain === "string" && srv.subdomain.trim()) || "Bigman Cloud",
         planCode: (typeof srv.plan_code === "string" && srv.plan_code.trim().toLowerCase()) || "pro",
         domain,
@@ -431,9 +432,10 @@ export function createBigmanCloudAccountClient({
           };
 
       const primaryServer = bigmanServers.find(s => s.status === "ready" && s.origin) ?? bigmanServers[0] ?? null;
+      const supportsMoves = Boolean(primaryServer && !String(primaryServer.vpsId || "").startsWith("manual-"));
       const machine = primaryServer
         ? primaryServer.status === "ready" && primaryServer.origin
-          ? { status: "ready", origin: primaryServer.origin }
+          ? { status: "ready", origin: primaryServer.origin, ...(supportsMoves ? { moves: true } : {}) }
           : primaryServer.status === "stopped"
             ? { status: "stopped", ...(primaryServer.origin ? { origin: primaryServer.origin } : {}) }
             : primaryServer.status === "failed"

@@ -141,7 +141,7 @@ describe("bigman-cloud-account", () => {
     assert.equal(good.state.entitlement?.status, "active");
     assert.equal(good.state.machine?.status, "ready");
     assert.equal(good.state.machine?.origin, "https://vip-cloud.bigmanbot.com");
-    assert.equal(good.state.machine?.moves, undefined);
+    assert.equal(good.state.machine?.moves, true);
     assert.equal(good.state.bigmanServers?.length, 1);
     assert.equal(good.state.bigmanServers?.[0]?.name, "Bigman Pro VPS");
 
@@ -240,5 +240,47 @@ describe("bigman-cloud-account", () => {
     assert.equal(ring.others()[0].email, "first@bigmanbot.com");
     ring.close();
     mainClient.close();
+  });
+
+  it("omits machine.moves for legacy manual-* VPSs that do not support Cloud Home pairing", async () => {
+    const store = createMemoryStore();
+    const client = createBigmanCloudAccountClient({
+      store,
+      openBrowser: async () => {},
+      now: () => 1700000000000,
+      setTimer: () => ({ unref() {} }),
+      clearTimer: () => {},
+      fetch: async (url, init = {}) => {
+        const href = String(url);
+        if (href.includes("/auth/v1/token?grant_type=password")) {
+          const body = JSON.parse(init.body);
+          return new Response(JSON.stringify({ access_token: "tok_m", refresh_token: "ref_m", expires_in: 3600, user: { id: "uid_m", email: body.email } }), { status: 200 });
+        }
+        if (href.includes("/auth/v1/user")) {
+          return new Response(JSON.stringify({ id: "uid_m", email: "manual@bigmanbot.com" }), { status: 200 });
+        }
+        if (href.startsWith(`${BIGMAN_SUPABASE_URL}/rest/v1/cloud_servers`)) {
+          return new Response(JSON.stringify([{
+            id: "srv_manual_1",
+            vps_id: "manual-tamkhoa",
+            plan_code: "pro",
+            name: "Bigman Cloud tamkhoa",
+            subdomain: "tamkhoa",
+            domain: "tamkhoa.bigmanbot.com",
+            origin: "https://tamkhoa.bigmanbot.com",
+            ip_address: "160.250.5.100",
+            status: "running",
+            power_status: "running",
+            bootstrap_status: "ready",
+          }]), { status: 200 });
+        }
+        return new Response(JSON.stringify([]), { status: 200 });
+      },
+    });
+    const res = await client.signInPassword("manual@bigmanbot.com", "pw");
+    assert.equal(res.outcome, "signed-in");
+    assert.equal(res.state.machine?.status, "ready");
+    assert.equal(res.state.machine?.moves, undefined);
+    client.close();
   });
 });
