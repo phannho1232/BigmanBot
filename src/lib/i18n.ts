@@ -123,7 +123,8 @@ export function activePackComplete(): boolean {
   return activePack !== en && Object.keys(en).every((key) => key.startsWith("i18nExt.") || key.startsWith("readyBots.bot.tiktok-") || key.startsWith("browser.importCookies") || key === "botPanel.avatar.tabAnimated" || BIGMAN_EXTRA_KEYS.has(key) || Object.hasOwn(activePack, key));
 }
 
-/** `{app}` is the product's name as a person reads it (productName) unless `params` names it. */
+/** `{app}` is the product's name as a person reads it (productName) unless `params` names it. A key neither the
+ * active pack nor English carries shows itself: a dynamic call site must not unmount the view it renders. */
 export function t(key: LocaleKey, params?: Record<string, string | number>): string {
   const template = activePack[key] ?? en[key] ?? String(key);
   if (!params && !template.includes("{app}")) return template;
