@@ -564,7 +564,6 @@ export function VirtualOfficeChatCard({
               motion={motion}
               choices={choices}
               highlight={highlight}
-              everyoneCount={otherPeers.length}
               onPick={pickMention}
               onHighlight={setHighlight}
             />

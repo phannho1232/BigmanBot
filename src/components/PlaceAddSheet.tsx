@@ -83,9 +83,23 @@ export function OwnServerLink({ onBack, onConnected, connect = null, start = nul
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [failureKind, setFailureKind] = useState<string | null>(null);
+  const [peers, setPeers] = useState<Array<{ id: string; hostName: string; address: string }>>([]);
   const codeField = useRef<HTMLInputElement>(null);
   const workspaces = window.ogb?.workspaces;
   const canProbe = typeof workspaces?.probe === "function";
+  useEffect(() => {
+    if (start?.locked || typeof workspaces?.tailscalePeers !== "function") return;
+    let current = true;
+    void workspaces.tailscalePeers().then((result) => {
+      if (!current || !result?.peers?.length) return;
+      const list = result.peers
+        .filter((peer) => peer.online && peer.os !== "ios" && peer.os !== "android" && (peer.dnsName || peer.addresses[0]))
+        .slice(0, 8)
+        .map((peer) => ({ id: peer.id, hostName: peer.hostName, address: peer.dnsName ?? peer.addresses[0]! }));
+      setPeers(list);
+    }).catch(() => {});
+    return () => { current = false; };
+  }, [start?.locked, workspaces]);
   const parsed = parseServerInput(address, code);
   const linkHasCode = parsed.ok && !code.trim() && (parsed.code !== null || parsed.credential !== null);
   const codeAsked = movedCode || (address.trim() !== "" && !linkHasCode && !(parsed.ok === false && parsed.problem === "codeOnly"));
@@ -150,6 +164,16 @@ export function OwnServerLink({ onBack, onConnected, connect = null, start = nul
         aria-describedby={inline && shownProblem && !codeProblem ? problemId : undefined}
         className={inline ? cn(SETTINGS_INPUT, "font-normal") : "w-full rounded-lg border border-hairline/40 bg-inset px-3 py-2 text-[14px] font-normal text-ink outline-none focus:border-accent/50"} />
     </label>
+    {!start?.locked && peers.length > 0 && <div data-tailscale-peers="" className="-mt-2 flex flex-col gap-1.5">
+      <span className="text-[12px] text-ink-secondary">{t("connect.tailscalePeersLabel")}</span>
+      <div className="flex flex-wrap gap-1.5">{peers.map((peer) => {
+        const selected = address.trim().toLowerCase() === peer.address.toLowerCase();
+        return <button key={peer.id} type="button" data-tailscale-peer={peer.address} disabled={busy} onClick={() => typeAddress(peer.address, false)}
+          className={cn("rounded-md border px-2.5 py-1 text-[12px] transition", selected ? "border-accent/60 bg-accent/10 text-ink" : "border-hairline/40 bg-inset text-ink-secondary hover:border-hairline/70 hover:text-ink")}>
+          {peer.hostName}
+        </button>;
+      })}</div>
+    </div>}
     {shownProblem && inline && !codeProblem && <p ref={problemLine} id={problemId} role="alert" data-connect-problem="address" className="-mt-2 text-[13px] leading-[18px] text-danger">{shownProblem}
     </p>}
     {shownProblem && inline && !failure && !codeProblem && <div className="-mt-2"><button type="button" data-connect-retry="" className="ui-button ui-button-sm" disabled={probing} onClick={() => setAsks((n) => n + 1)}>{probing ? t("common.checking") : t("remote.checkAgain")}</button></div>}
@@ -296,31 +320,31 @@ export function PlaceAddSheet({ choices, places = [], connect = null, onClose, o
     onClose();
     void workspaces?.add?.("cloud").catch(() => {});
   };
-  const isVi = activeLocale() === "vi";
+  const useBigmanWeb = activeLocale() === "vi" || Boolean(window.ogb?.cloudAccount?.signInPassword);
   const openWebCloudPricing = () => {
     track("rail_add", { step: "cloud" });
     void openExternalLink(withSource(PRICING_URL, "app_rail"));
     if (server) setView("server");
     else onClose();
   };
-  return <RailSheet wide={view === "cloud" && wide && !isVi} focusKey={view} onClose={onClose}>
+  return <RailSheet wide={view === "cloud" && wide && !useBigmanWeb} focusKey={view} onClose={onClose}>
     {view === "choose" && <div data-place-add="choose" className="flex flex-col gap-5 px-[30px] pb-[26px] pt-7">
       <Heading title={t(local ? "rail.addAny" : "rail.add")} />
       {local && <Choice kind="local" icon={<Laptop size={19} />} title={t("rail.local")} sub={t("rail.localSub")} onClick={() => setView("local")} />}
       <div className="flex flex-col gap-3 sm:flex-row">
         {organization && <Choice kind="organization" icon={<Building2 size={19} />} title={t("rail.org")} sub={t("rail.orgSub")} onClick={() => setView("organization")} />}
-        {choices.cloud && <Choice kind="cloud" icon={<Cloud size={19} />} title={t("rail.buy")} sub={t("rail.buySub")} onClick={() => (isVi ? openWebCloudPricing() : setView("cloud"))} />}
+        {choices.cloud && <Choice kind="cloud" icon={<Cloud size={19} />} title={t("rail.buy")} sub={t("rail.buySub")} onClick={() => (useBigmanWeb ? openWebCloudPricing() : setView("cloud"))} />}
         {server && <Choice kind="server" icon={<Server size={19} />} title={t("connect.otherTitle")} sub={t("connect.otherChoiceSub", { app: productName() })} onClick={() => setView("server")} />}
         {account && <Choice kind="account" icon={<UserRound size={19} />} title={t("accounts.add")} sub={t("rail.accountSub")} onClick={() => onAccount!()} />}
       </div>
     </div>}
     {view === "local" && <NewLocalWorkspace places={places} onBack={several ? () => setView("choose") : null} onDone={onClose} />}
     {view === "server" && <OwnServerLink onBack={several && !connect ? () => setView("choose") : null} onConnected={onClose} connect={connect} />}
-    {view === "cloud" && (isVi
+    {view === "cloud" && (useBigmanWeb
       ? <div data-place-add="web-cloud" className="flex flex-col gap-4 px-[30px] pb-[26px] pt-7">
           {several && <div><BackLink label={t("rail.back")} onClick={() => setView("choose")} /></div>}
-          <Heading title="BigmanBot Cloud 24/7" sub="Đăng ký gói Pro, Max hoặc Team trên cổng Website chính thức để tự động cấp phát máy chủ Cloud riêng kèm tên miền HTTPS .bigmanbot.com." />
-          <button type="button" data-autofocus className={PRIMARY_WIDE} onClick={openWebCloudPricing}>Chọn gói Cloud 24/7 trên Website</button>
+          <Heading title="BigmanBot Cloud 24/7" sub={t("rail.buySub")} />
+          <button type="button" data-autofocus className={PRIMARY_WIDE} onClick={openWebCloudPricing}>{t("cloudOffer.buy")}</button>
         </div>
       : <AddCloudFlow onClose={onClose} onFirstCloud={firstCloud} onWide={setWide} onBack={several ? () => setView("choose") : null} />)}
     {view === "organization" && <NewOrganization onClose={onClose} onBack={several ? () => setView("choose") : null} />}
