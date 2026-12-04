@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Laptop, Loader2 } from "lucide-react";
 import { deviceGroup, privateNetwork, groupByKind, type Device, type DeviceAction, type DeviceGroup, type PrivateNetwork } from "@/lib/devices";
+import { hidesLocalPhoneApp } from "@/lib/app-links";
 import { copyText } from "@/lib/copy-text";
-import { t } from "@/lib/i18n";
+import { activeLocale, t } from "@/lib/i18n";
 import { olderAppPhones, showTunnelRetiredNotice } from "@/lib/phone-link";
 import { revealPhonePairing, takePairOnOpen } from "@/lib/phone-pairing";
 import { phoneRemovePath } from "@/lib/phones";
@@ -128,13 +129,14 @@ export function DevicesPage() {
   const pairAsked = useRef(false);
   const revealed = useRef(0);
   const pairReady = !ctx.here || Boolean(c.state);
+  const hideLocalPhones = ctx.here && hidesLocalPhoneApp(activeLocale());
   useEffect(() => {
-    if (!focus) { revealed.current = 0; return; }
+    if (!focus || hideLocalPhones) { revealed.current = 0; return; }
     if (revealed.current === focus || !pairReady) return;
     revealed.current = focus;
     if (takePairOnOpen()) { pairAsked.current = true; startAdding("phone", PHONES_ADD); }
     else revealPhonePairing(document.querySelector<HTMLElement>("[data-settings-block=phones]"));
-  }, [focus, pairReady, startAdding]);
+  }, [focus, hideLocalPhones, pairReady, startAdding]);
   // Another section asked for while Add is open: back to the list first, so the section is there to scroll to. The
   // section pair-on-open itself asked for keeps the Add it opened.
   const lastAnchor = useRef(anchor);
@@ -171,12 +173,13 @@ export function DevicesPage() {
   }, [anchor, devices]);
   const networkAction = nextNetworkStep(network, { check: () => void check() },
     { busy: c.busy, blocked: Boolean(blocked), platform: window.ogb?.platform });
-  const groups = groupByKind(devices, { all: true }).map((entry) => ({ ...entry, devices: needsFirst(entry.devices) }));
+  const shownDevices = hideLocalPhones ? devices.filter((device) => device.kind !== "phone") : devices;
+  const groups = groupByKind(shownDevices, { all: true }).filter((entry) => !(hideLocalPhones && entry.group === "phones")).map((entry) => ({ ...entry, devices: needsFirst(entry.devices) }));
   const needing = groups.flatMap((entry) => entry.devices.filter(needsPerson));
   const networkNeeding = blocked ? null : network;
   const signalPlace = devicesPlaceKey(place);
   const needsYou = needing.length > 0 || networkNeedsPerson(networkNeeding);
-  const phoneConnected = devices.some((device) => device.kind === "phone" && device.status === "online");
+  const phoneConnected = shownDevices.some((device) => device.kind === "phone" && device.status === "online");
   useEffect(() => { if (loaded) setDevicesSignal({ place: signalPlace, needsYou, phoneConnected }); }, [loaded, signalPlace, needsYou, phoneConnected]);
 
   const olderPhones = ctx.here && c.state && showTunnelRetiredNotice(c.account, c.state) ? olderAppPhones(c.state).map((phone) => phone.id) : NO_PHONES;
@@ -280,7 +283,7 @@ export function DevicesPage() {
     const phoneSteps = !ctx.here ? null
       : c.state ? <PairPhoneSteps c={c} state={c.state} ask={adding.ask} codeView={<PhoneCodeInline c={c} started={adding.ask === "https"} />} />
       : <p aria-busy="true" className="text-ink-secondary"><Loader2 size={14} aria-hidden="true" className="motion-safe:animate-spin" /></p>;
-    return <AddDevicePanel here={ctx.here} cloud={ctx.cloud} devices={devices} loaded={loaded} network={network} networkAction={networkAction}
+    return <AddDevicePanel here={ctx.here} allowPhone={!hideLocalPhones} cloud={ctx.cloud} devices={shownDevices} loaded={loaded} network={network} networkAction={networkAction}
       tailnetAddress={companion?.tailnetShare?.origin ?? null} start={adding.start} viaKeys={adding.keys} onBack={leave} onConnected={refresh}
       phoneSteps={phoneSteps} advanced={ctx.advanced} setSub={setSub}
       canConnectServer={Boolean(workspaces?.add)} onCheck={() => void check()} checking={c.busy}
@@ -326,7 +329,7 @@ export function DevicesPage() {
     {notice && !notice.group && noticeLine}
     {!setHeaderAction && addButton}
     <DevicesAttention needing={needing} network={networkNeeding} now={now} onOpen={openRow} onNetwork={openNetwork} />
-    {mapShown && <DeviceMap devices={devices} mark={mark} network={network} loaded={loaded} onOpen={openRow} now={now} />}
+    {mapShown && <DeviceMap devices={shownDevices} mark={mark} network={network} loaded={loaded} onOpen={openRow} now={now} />}
     <HereSection device={here} mark={mark} opened={opened} onAction={onAction} now={now} titled={!mapShown}
       network={network && { network, line: blocked ?? (network.state === "ready" && !network.shared ? null : networkLine(network)), action: network.state === "ready" ? null : networkAction, secondary, share }} pending={ctx.here}
       more={ctx.advanced && !ctx.cloud && (ctx.here || access.pairingCodes === true) && canPairDevices(access.session) ? <ComputerNameMore /> : null} />
@@ -344,7 +347,7 @@ export function DevicesPage() {
       </div>;
     })}
     {ctx.here && (state
-      ? <AlwaysOnHomeSection c={c} state={state} blocked={blocked} onAddPhone={() => startPhone(null)}
+      ? <AlwaysOnHomeSection c={c} state={state} blocked={blocked} onAddPhone={hideLocalPhones ? null : () => startPhone(null)}
         onAddComputer={() => startAdding("computer", "[data-always-on-add-computer]")} onConnect={() => startAdding("server", "[data-always-on-connect]")} />
       : <span data-settings-block="always-on" className="contents" />)}
     <OtherPlacesSection devices={devices} />

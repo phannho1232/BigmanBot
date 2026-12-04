@@ -216,7 +216,7 @@ describe("the Devices page", () => {
   it("names a phone's way in only while that way is on", async () => {
     companion = { ...companion, routes: { wifi: off, relay: { on: true, since: NOW }, tailscale: off, https: off } };
     await render();
-    expect($("[data-device-row='phone:iphone'] [data-device-route]")?.textContent).toBe("Anywhere, through MausBot");
+    expect($("[data-device-row='phone:iphone'] [data-device-route]")?.textContent).toBe("Anywhere, through Bigman Bot");
   });
 
   it("names no way for a phone kept to home whose ways are off, while Anywhere is on, and asks nothing of the person", async () => {
@@ -728,7 +728,7 @@ describe("Add a device, in the page", () => {
       "npx openmausbot account login && npx openmausbot serve --tunnel", "npx openmausbot serve --tailscale",
     ]);
     const why = $("[data-add-server-why]")!;
-    expect(why.textContent).toBe("These start MausBot on that machine. They need Node.js 24 or later; a terminal is the window where you type commands.");
+    expect(why.textContent).toBe("These start Bigman Bot on that machine. They need Node.js 24 or later; a terminal is the window where you type commands.");
     expect(why.compareDocumentPosition($("[data-server-command]")!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect($("[data-add-panel] [data-place-add=own-server]")).not.toBeNull();
     expect(layers()).toBe(0);
@@ -1182,7 +1182,7 @@ describe("Add a computer's words", () => {
     await click("[data-network-action]");
     await click("[data-add-group=computers]");
     expect([...document.querySelectorAll("[data-step]")].map((step) => step.getAttribute("data-step-state"))).toEqual(["done", "now", "now"]);
-    expect($("[data-step='2']")?.textContent).toContain("On the other computer, install MausBot and Tailscale");
+    expect($("[data-step='2']")?.textContent).toContain("On the other computer, install Bigman Bot and Tailscale");
     expect($("[data-add-install-why]")?.textContent).toContain("another computer reaches this one only through Tailscale");
     expect($("[data-add-network-why]")).toBeNull();
     expect($("[data-step='3'] [data-copy-link]")?.className).toContain("ui-button-primary");
@@ -1437,5 +1437,43 @@ describe("the map above the list", () => {
     expect(note?.textContent).toContain("tail1234.ts.net");
     expect(note?.textContent).toContain("tail9999.ts.net");
     expect($("[data-device-unreachable]")).toBeNull();
+  });
+});
+
+describe("Bigman Bot phone pairing scope", () => {
+  it("hides phone app pairing on This computer while keeping computers, servers and Cloud", async () => {
+    (window as unknown as { ogb: Record<string, unknown> }).ogb.cloudAccount = { signInPassword: vi.fn(), onState: () => () => {}, state: async () => ({ status: "signed-out" }) };
+    await render({ here: true });
+    expect($("[data-settings-block=phones]")).toBeNull();
+    expect($("[data-settings-block=reach]")).toBeNull();
+    await click("[data-add-device]");
+    expect($("[data-add-kind=phone]")).toBeNull();
+    expect($("[data-add-kind=computer]")).not.toBeNull();
+    expect($("[data-add-kind=server]")).not.toBeNull();
+    expect($("[data-add-kind=cloud]")).not.toBeNull();
+  });
+
+  it("keeps browser QR pairing on Cloud and self-hosted VPS in Vietnamese without App Store prompts", async () => {
+    setLocale("vi");
+    session = { kind: "session", scopes: ["admin", "client"], person: "Thuỳ Dung" };
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const path = new URL(String(input), "https://thuydung.bigmanbot.com").pathname;
+      if (path === "/api/auth/session") return Response.json(session);
+      if (path === "/api/auth/sessions") return Response.json({ sessions: [], current: null });
+      if (path === "/api/auth/pairing" && init?.method === "POST") {
+        return Response.json({ id: "p-cloud", code: "RDBX-6TLH-JAXM", expiresAt: NOW + 300_000, url: "https://thuydung.bigmanbot.com/pair#code=RDBX-6TLH-JAXM", hint: null });
+      }
+      if (path === "/api/auth/pairing") return Response.json({ pairings: [{ id: "p-cloud" }] });
+      if (path === "/api/phones") return Response.json({ phones: [] });
+      if (path === "/api/config") return Response.json({ membership: { authority: "local", pairingCodes: true } });
+      return Response.json({ error: "no route" }, { status: 404 });
+    });
+    await render({ here: false, desktop: false, home: false, cloud: true, advanced: true }, { place: { name: "thuydung.bigmanbot.com", kind: "cloud", color: null, named: true } });
+    expect($("[data-settings-block=phones]")).not.toBeNull();
+    await click("[data-add-group=phones]");
+    expect($("[data-pair-qr]")).not.toBeNull();
+    expect($("[data-copy-link]")).not.toBeNull();
+    expect(document.body.textContent).toContain("Dùng Camera điện thoại quét mã QR này");
+    expect(document.body.textContent).not.toMatch(/App Store|Google Play/);
   });
 });

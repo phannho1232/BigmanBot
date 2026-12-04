@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { ArrowUpRight, Cloud, Laptop, Server, type LucideIcon } from "lucide-react";
+import { hidesLocalPhoneApp } from "@/lib/app-links";
 import type { Device } from "@/lib/devices";
-import { t } from "@/lib/i18n";
+import { activeLocale, t } from "@/lib/i18n";
 import { phoneAppChips, type PublicPhone } from "@/lib/phones";
 import type { SessionState } from "@/lib/session";
 import { api } from "@/state/api";
@@ -48,7 +49,7 @@ const PLACE_ICON: Record<OtherPlace["kind"], LucideIcon> = { computer: Laptop, s
 export function OtherPlacesSection({ devices }: { devices: readonly Device[] }) {
   const { ctx } = useSettingsShell();
   const { cloud, bridge } = useCloudPhoneDestination(ctx.here);
-  const callout = ctx.here && cloud === "ready" && Boolean(bridge);
+  const callout = ctx.here && !hidesLocalPhoneApp(activeLocale()) && cloud === "ready" && Boolean(bridge);
   const others = useOtherPlaces("phone").filter((place) => !(callout && place.kind === "cloud"));
   if (!ctx.desktop || ctx.client || others.length === 0) return null;
   return (

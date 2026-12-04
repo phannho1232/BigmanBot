@@ -36,6 +36,10 @@ export function desktopAppVersion(): string {
   return (typeof window !== "undefined" && window.ogb?.app?.version) || appVersion();
 }
 
+export function hidesLocalPhoneApp(locale: string): boolean {
+  return locale === "vi" || (typeof window !== "undefined" && Boolean(window.ogb?.cloudAccount?.signInPassword));
+}
+
 const PLATFORM_NAMES: Record<string, string> = {
   darwin: "macOS",
   win32: "Windows",

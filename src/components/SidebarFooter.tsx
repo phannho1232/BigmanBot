@@ -2,8 +2,9 @@ import { Building2, ChevronDown, ChevronRight } from "lucide-react";
 import { useRef } from "react";
 
 import { appVersion } from "@/lib/app-links";
+import { hidesLocalPhoneApp } from "@/lib/app-links";
 import { cn } from "@/lib/cn";
-import { t } from "@/lib/i18n";
+import { activeLocale, t } from "@/lib/i18n";
 import type { SidebarDensity } from "@/lib/sidebar-preferences";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 
@@ -119,7 +120,7 @@ export function SidebarFooter({ density, simple = false, owner = null, archived,
       {toolsOpen && <SidebarFooterNav density={density} collapsed={toolsCollapsed} onToggleCollapsed={onToggleTools} />}
       {icons ? (
         <>
-          <SidebarPhoneButton density={density} onOpen={() => dispatch(phoneSettingsAction())} />
+          {!hidesLocalPhoneApp(activeLocale()) && <SidebarPhoneButton density={density} onOpen={() => dispatch(phoneSettingsAction())} />}
           <div className="flex flex-col items-center justify-center gap-1">
             <UpdateIndicator />
             <SidebarProfileMenu iconOnly />

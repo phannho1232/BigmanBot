@@ -63,7 +63,7 @@ import { WHATS_NEW_SOURCES } from "@/lib/whats-new";
 import type { LocaleKey } from "@/locales";
 import { useTeamPeople } from "@/state/team-people";
 import { useTeamInviteLink } from "./InvitePeople";
-import { FEEDBACK_URL, HELP_CENTER_URL, RELEASES_URL, appVersion, openExternalLink } from "@/lib/app-links";
+import { FEEDBACK_URL, HELP_CENTER_URL, RELEASES_URL, appVersion, hidesLocalPhoneApp, openExternalLink } from "@/lib/app-links";
 import { pageIsThisComputer } from "@/lib/companion-bridge";
 import { cloudPlanLabel } from "@/lib/cloud-plan";
 import { shortcutLabel } from "./ShortcutHint";
@@ -690,7 +690,9 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
   const createTeam = createTeamAction({ team: hasTeam, account: news.account, canAddCloud: news.cloudBridge, branded: news.branded, organization: news.organization, promotions, remote });
 
   const items = profileMenuItems({
-    phone: remote ? null : phoneDevicesItem(phoneState, place.name, () => openSettings("phone")),
+    phone: remote ? null : (here && hidesLocalPhoneApp(activeLocale())
+      ? { key: "phone-devices", label: t("settings.page.devices"), icon: <Laptop size={16} />, onSelect: () => openSettings("devices") }
+      : phoneDevicesItem(phoneState, place.name, () => openSettings("phone"))),
     update: update?.item ?? null,
     updateTop: simpleUpdateTop(update),
     move: move.items,
