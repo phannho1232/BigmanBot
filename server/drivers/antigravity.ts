@@ -41,6 +41,7 @@ import {
 import { antigravityHarnessFailure, antigravityLimitFacts, watchAntigravityPromptOutcome } from "./antigravity-turn-outcome.ts";
 import { splitAntigravityThinking } from "./antigravity-models.ts";
 import { AntigravityAuthController } from "./antigravity-auth.ts";
+import { readAntigravityAccountEmail, removeAntigravityAccountEmail } from "./antigravity-account.ts";
 import { AntigravityCliLogin, type LoginProcesses } from "./antigravity-native-login.ts";
 import { NativeSignInCache, antigravityCliRefusedSession, antigravityCliSignIn, signOutAntigravityCli } from "./antigravity-native-status.ts";
 import { AcpDiscoveryRpcError, AcpDiscoveryTimeoutError } from "./acp/custom-model-catalog.ts";
@@ -309,12 +310,22 @@ const support: AcpSupport = {
       if (runtime.harnessPath === null) {
         // A CLI that could not answer leaves `authenticated` out, which no caller reads as signed out.
         const authenticated = await nativeSignedIn(instanceId, runtime, profile).catch(() => undefined);
-        return { state: "available", version: runtime.version, nativeCli: true, ...(authenticated === undefined ? {} : { authenticated }) };
+        const email = authenticated ? await readAntigravityAccountEmail(profile, true) : undefined;
+        return {
+          state: "available",
+          version: runtime.version,
+          nativeCli: true,
+          ...(authenticated === undefined ? {} : { authenticated }),
+          ...(email ? { account: { method: "login", email } } : {}),
+        };
       }
+      const authenticated = await antigravityProfileAuthenticated(profile);
+      const email = authenticated ? await readAntigravityAccountEmail(profile, false) : undefined;
       return {
         state: "available",
         version: runtime.version,
-        authenticated: await antigravityProfileAuthenticated(profile),
+        authenticated,
+        ...(email ? { account: { method: "login", email } } : {}),
       };
     } catch (error) {
       return { state: "unavailable", reason: error instanceof Error ? error.message : String(error) };
@@ -418,6 +429,7 @@ export const AntigravityDriver: ProviderDriver<AcpConfig> = {
         }
         nativeSignIn.forget(input.instanceId);
         await signOutAntigravityCli(runtime, profile, { onProcess: (child) => runtimeProcesses.track(input.instanceId, child) });
+        await removeAntigravityAccountEmail(profile.directory);
       } finally {
         nativeSignIn.forget(input.instanceId);
         nativeSigningOut.delete(input.instanceId);

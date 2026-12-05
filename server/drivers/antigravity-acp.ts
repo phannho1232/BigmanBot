@@ -44,6 +44,7 @@ import { ANTIGRAVITY_CLI_TOKEN_FILE } from "./antigravity-cli-install.ts";
 import { acpVariantOption, surveyModelVariants } from "./acp/config-options.ts";
 import { StderrTail, exitDetail } from "./acp/exit-report.ts";
 import { ANTIGRAVITY_APP_DATA_DIR, antigravityProfileBox, ensureAntigravitySkillsDirectory } from "./antigravity-profile-paths.ts";
+import { removeAntigravityAccountEmail } from "./antigravity-account.ts";
 import {
   VERIFICATION_TEMP_KEY,
   antigravityTempDir,
@@ -226,6 +227,7 @@ export function antigravitySignInPaths(instanceId: string, baseDir = DATA_DIR): 
 /** Signing out forgets only this account's stored Google sign-ins, both runtimes'; its profile stays for the next one. */
 export async function removeAntigravitySignIn(instanceId: string, baseDir = DATA_DIR): Promise<void> {
   for (const path of antigravitySignInPaths(instanceId, baseDir)) await rm(path, { force: true, maxRetries: 4, retryDelay: 250 });
+  await removeAntigravityAccountEmail(antigravityProfileDirectory(instanceId, baseDir));
 }
 
 /** The runtime asked for a Google sign-in although a token file is stored (a revoked or ineligible account). */
