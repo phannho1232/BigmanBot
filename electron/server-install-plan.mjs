@@ -1,9 +1,12 @@
-// What the desktop runs on a machine of the person's own to install MausBot's server there over ssh: the host list from
+// What the desktop runs on a machine of the person's own to install Bigman Bot's server there over ssh: the host list from
 // ~/.ssh/config, the checks, the install, start, uninstall scripts, and how to read what they print. Pure: no processes.
 //
 // Security invariant: the remote login shell only ever sees the constant command `sh -s`. Each script goes over stdin,
 // and every value in it is validated here and single-quoted.
 import { createHash } from "node:crypto";
+
+export const PACKAGE_NAME = "bigmanbot";
+export const RELEASE_DOWNLOAD_BASE = "https://github.com/ImTheOne-9/BigmanBot-Releases/releases";
 
 /** Node.js the server runs on, kept in the install folder so a system upgrade never stops it. */
 export const NODE_PIN = {
@@ -16,10 +19,10 @@ export const NODE_PIN = {
   },
 };
 
-export const DEFAULT_INSTALL_FOLDER = ".openmausbot-server";
+export const DEFAULT_INSTALL_FOLDER = ".bigmanbot-server";
 export const DEFAULT_REMOTE_PORT = 8799;
-export const SYSTEMD_USER_UNIT = "openmausbot-server.service";
-export const LAUNCHD_SERVER_LABEL = "com.openmausbot.server";
+export const SYSTEMD_USER_UNIT = "bigmanbot-server.service";
+export const LAUNCHD_SERVER_LABEL = "com.bigmanbot.server";
 /** Free space the install needs: Node.js, the server package and room for its data to start. */
 export const MIN_FREE_MB = 1024;
 
@@ -27,6 +30,8 @@ const ALIAS = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 const USER = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,31}$/;
 const IPV6 = /^[0-9A-Fa-f:]{2,39}$/;
 const FOLDER = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/;
+const PACKAGE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+const RELEASE_BASE_URL = /^https:\/\/[A-Za-z0-9._~:/?#[\]@!$&()*+,;=%-]+$/;
 /** A version as npm publishes this app's: x.y.z, maybe with a pre-release. Safe in a path and between single quotes. */
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}(?:-[0-9A-Za-z][0-9A-Za-z.-]{0,39})?$/;
 /** Where people keep git remotes, not machines to install on. */
@@ -255,8 +260,8 @@ export function preflightScript({ folder = DEFAULT_INSTALL_FOLDER, port = DEFAUL
     "  if have loginctl; then fact linger \"$(loginctl show-user \"$(id -un)\" -p Linger --value 2>/dev/null || echo unknown)\"; else fact linger unknown; fi",
     "fi",
     "if have tailscale; then fact tailscale yes; else fact tailscale no; fi",
-    "if [ -f \"$ROOT/current/node_modules/openmausbot/package.json\" ]; then",
-    "  fact installed \"$(sed -n 's/^ *\"version\": *\"\\([0-9A-Za-z.+-]*\\)\".*/\\1/p' \"$ROOT/current/node_modules/openmausbot/package.json\" | head -n 1)\"",
+    `if [ -f "$ROOT/current/node_modules/${PACKAGE_NAME}/package.json" ]; then`,
+    `  fact installed "$(sed -n 's/^ *"version": *"\\([0-9A-Za-z.+-]*\\)".*/\\1/p' "$ROOT/current/node_modules/${PACKAGE_NAME}/package.json" | head -n 1)"`,
     "else fact installed none; fi",
     "if [ -f \"$ROOT/port\" ]; then fact port \"$(cat \"$ROOT/port\")\"; P=$(cat \"$ROOT/port\"); else fact port none; P=$PORT; fi",
     "if health \"$P\" | grep -q '\"app\":\"openmausbot\"'; then fact running yes; else fact running no; fi",
@@ -313,9 +318,11 @@ export function preflightVerdict(facts) {
  * little, then stops with `busy`. A dropped connection doesn't stop it halfway. `floor`: the version there now, which
  * it never installs below.
  */
-export function installScript({ folder = DEFAULT_INSTALL_FOLDER, version, platform, port = DEFAULT_REMOTE_PORT, floor = null, lockWaitSeconds = 30 }) {
+export function installScript({ folder = DEFAULT_INSTALL_FOLDER, version, platform, port = DEFAULT_REMOTE_PORT, floor = null, lockWaitSeconds = 30, packageName = PACKAGE_NAME, releaseBase = RELEASE_DOWNLOAD_BASE }) {
   if (!VERSION.test(version ?? "")) throw new Error("version");
   if (floor !== null && !VERSION.test(floor)) throw new Error("floor");
+  if (!PACKAGE.test(packageName ?? "")) throw new Error("package");
+  if (releaseBase && !RELEASE_BASE_URL.test(releaseBase)) throw new Error("releaseBase");
   const lockTries = Math.max(1, Math.ceil(Number(lockWaitSeconds) / 2) || 1);
   const sha = NODE_PIN.sha256[platform];
   if (!sha) throw new Error("platform");
@@ -324,6 +331,8 @@ export function installScript({ folder = DEFAULT_INSTALL_FOLDER, version, platfo
   return [
     ...SCRIPT_HEAD,
     rootLine(folder),
+    `PKG=${shellQuote(packageName)}`,
+    `RELEASE_BASE=${shellQuote(releaseBase ?? "")}`,
     `VERSION=${shellQuote(version)}`,
     `FLOOR=${shellQuote(floor ?? "")}`,
     `NODE_DIR="$ROOT/node/${NODE_PIN.version}"`,
@@ -355,17 +364,26 @@ export function installScript({ folder = DEFAULT_INSTALL_FOLDER, version, platfo
     // npm's cache stays in the install folder, never the person's own ~/.npm, and goes once the install is done.
     "npm_config_cache=\"$ROOT/npm-cache\"; export npm_config_cache",
     ...PRUNE_FUNCTIONS,
-    "present() { [ -f \"$ROOT/app/$1/node_modules/openmausbot/dist-server/openmausbot.js\" ]; }",
+    "present() { [ -f \"$ROOT/app/$1/node_modules/$PKG/dist-server/openmausbot.js\" ]; }",
     // `atleast a b`: a is b or newer, by the same semver order as here.
     `atleast() { node -e ${shellQuote(`process.exit((${compareVersions.toString()})(process.argv[1], process.argv[2]) >= 0 ? 0 : 1);`)} "$1" "$2"; }`,
-    // An app version not on npm yet (a release still publishing) installs the newest one there instead, never one older
-    // than the version there now: that one is repaired as it is, or the run stops when it can't be.
-    "if ! present \"$VERSION\" && ! npm view \"openmausbot@$VERSION\" version 2>/dev/null | grep -q .; then",
-    "  V=$(npm view openmausbot version 2>/dev/null)",
-    "  isversion \"$V\" || V=",
-    "  if [ -n \"$V\" ] && { [ -z \"$FLOOR\" ] || atleast \"$V\" \"$FLOOR\"; }; then VERSION=$V",
-    "  elif [ -n \"$FLOOR\" ] && present \"$FLOOR\"; then VERSION=$FLOOR",
-    "  elif [ -n \"$FLOOR\" ]; then fail newerMissing \"$FLOOR isn't on npm and an older version is never installed over it\"",
+    // Prefer the Bigman Bot release tarball on GitHub Releases when present, then npm registry, and fall back no lower than `FLOOR`.
+    "RELEASE_API=$(printf '%s' \"$RELEASE_BASE\" | sed -n 's|^https://github.com/\\([^/]*/[^/]*\\)/releases$|https://api.github.com/repos/\\1/releases/latest|p')",
+    "gh_url() { [ -n \"$RELEASE_BASE\" ] && printf '%s/download/v%s/%s-%s.tgz\\n' \"$RELEASE_BASE\" \"$1\" \"$PKG\" \"$1\"; }",
+    "gh_has() { U=$(gh_url \"$1\") || return 1; if have curl; then curl -fsIL --connect-timeout 10 -m 15 \"$U\" >/dev/null 2>&1; elif have wget; then wget -q --spider -T 15 \"$U\" >/dev/null 2>&1; else return 1; fi; }",
+    "gh_latest() { [ -n \"$RELEASE_API\" ] || return 0; if have curl; then curl -fsSL --connect-timeout 10 -m 15 -H 'Accept: application/vnd.github+json' \"$RELEASE_API\" 2>/dev/null; elif have wget; then wget -q -T 15 -O - --header='Accept: application/vnd.github+json' \"$RELEASE_API\" 2>/dev/null; fi | sed -n 's/.*\"tag_name\"[[:space:]]*:[[:space:]]*\"v\\{0,1\\}\\([0-9][0-9A-Za-z.+-]*\\)\".*/\\1/p' | head -n 1; }",
+    "SOURCE=npm",
+    "if ! present \"$VERSION\"; then",
+    "  if [ -n \"$RELEASE_BASE\" ] && gh_has \"$VERSION\"; then",
+    "    SOURCE=gh",
+    "  elif ! npm view \"$PKG@$VERSION\" version 2>/dev/null | grep -q .; then",
+    "    V=; GV=",
+    "    if [ -n \"$RELEASE_BASE\" ]; then GV=$(gh_latest); if isversion \"$GV\" && gh_has \"$GV\"; then V=$GV; fi; fi",
+    "    if [ -z \"$V\" ]; then NV=$(npm view \"$PKG\" version 2>/dev/null); isversion \"$NV\" && V=$NV; fi",
+    "    if [ -n \"$V\" ] && { [ -z \"$FLOOR\" ] || atleast \"$V\" \"$FLOOR\"; }; then VERSION=$V; if [ -n \"$GV\" ] && [ \"$V\" = \"$GV\" ]; then SOURCE=gh; fi",
+    "    elif [ -n \"$FLOOR\" ] && present \"$FLOOR\"; then VERSION=$FLOOR",
+    "    elif [ -n \"$FLOOR\" ]; then fail newerMissing \"$FLOOR isn't on npm and an older version is never installed over it\"",
+    "    fi",
     "  fi",
     "fi",
     "APP=\"$ROOT/app/$VERSION\"",
@@ -374,7 +392,14 @@ export function installScript({ folder = DEFAULT_INSTALL_FOLDER, version, platfo
     // Room first: versions nothing points at go before the new one comes in.
     "  prune \"$VERSION\"",
     "  rm -rf \"$APP.partial\"; mkdir -p \"$APP.partial\"",
-    "  (trap '' HUP; exec npm install --prefix \"$APP.partial\" \"openmausbot@$VERSION\" --no-audit --no-fund --omit=dev --loglevel=error) >\"$ROOT/logs/install.log\" 2>&1 || fail package \"$(tail -n 4 \"$ROOT/logs/install.log\")\"",
+    "  if [ \"$SOURCE\" = gh ]; then",
+    "    TGZ=\"$ROOT/app/$VERSION.partial.tgz\"",
+    "    (trap '' HUP; get \"$(gh_url \"$VERSION\")\" \"$TGZ\") || fail package \"Couldn't download $PKG-$VERSION.tgz from GitHub Releases\"",
+    "    (trap '' HUP; exec npm install --prefix \"$APP.partial\" \"$TGZ\" --no-audit --no-fund --omit=dev --loglevel=error) >\"$ROOT/logs/install.log\" 2>&1 || { rm -f \"$TGZ\"; fail package \"$(tail -n 4 \"$ROOT/logs/install.log\")\"; }",
+    "    rm -f \"$TGZ\"",
+    "  else",
+    "    (trap '' HUP; exec npm install --prefix \"$APP.partial\" \"$PKG@$VERSION\" --no-audit --no-fund --omit=dev --loglevel=error) >\"$ROOT/logs/install.log\" 2>&1 || fail package \"$(tail -n 4 \"$ROOT/logs/install.log\")\"",
+    "  fi",
     "  rm -rf \"$APP\"; mv \"$APP.partial\" \"$APP\" || fail package \"Couldn't finish the install\"",
     "fi",
     // Nobody is there any more to start it and check it answers: leave app/$VERSION ready for the next run.
@@ -424,7 +449,7 @@ export function serviceLayout({ home, folder = DEFAULT_INSTALL_FOLDER, port }) {
   const dataDir = `${root}/data`;
   return {
     root, dataDir,
-    command: [node, `${root}/current/node_modules/openmausbot/dist-server/openmausbot.js`, "serve", "--port", String(port), "--data-dir", dataDir],
+    command: [node, `${root}/current/node_modules/${PACKAGE_NAME}/dist-server/openmausbot.js`, "serve", "--port", String(port), "--data-dir", dataDir],
     env: { HOME: home, OMB_DATA_DIR: dataDir, OMB_INSTALLED_BY: "desktop-ssh", PATH: `${root}/node/${NODE_PIN.version}/bin:${home}/.local/bin:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin` },
     log: `${root}/logs/service.log`,
   };
@@ -433,9 +458,9 @@ export function serviceLayout({ home, folder = DEFAULT_INSTALL_FOLDER, port }) {
 /** A systemd user unit: runs as the person, needs no root, starts with their user manager (at boot once linger is on). */
 export function userSystemdUnit(layout) {
   return [
-    "# Written by the MausBot app. Setting the server up again from the app rewrites it.",
+    "# Written by the Bigman Bot app. Setting the server up again from the app rewrites it.",
     "[Unit]",
-    "Description=MausBot server",
+    "Description=Bigman Bot server",
     "After=network-online.target",
     "",
     "[Service]",

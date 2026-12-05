@@ -6,7 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { SETUP_DEFAULTS } from "../shared/server-setup.ts";
 import {
-  compareVersions, DEFAULT_INSTALL_FOLDER, DEFAULT_REMOTE_PORT, installKey, installScript, NODE_PIN, nodePlatform, offeredHost, parseFacts, parseLine, parseSshG, preflightScript, preflightVerdict, redact, serviceLayout,
+  compareVersions, DEFAULT_INSTALL_FOLDER, DEFAULT_REMOTE_PORT, installKey, installScript, NODE_PIN, nodePlatform, offeredHost, PACKAGE_NAME, parseFacts, parseLine, parseSshG, preflightScript, preflightVerdict, redact, RELEASE_DOWNLOAD_BASE, serviceLayout,
   shellQuote, sshConfigHosts, sshConfigIncludes, sshProblem, sshTarget, startScript, uninstallScript, userLaunchdPlist, userSystemdUnit, validFolder,
 } from "./server-install-plan.mjs";
 
@@ -43,7 +43,7 @@ test("a target is a Host name or user@host, never something ssh reads as an opti
   for (const bad of ["", "-oProxyCommand=touch /tmp/x", "a b", "me@$(id)", "host;rm", "me@-p", "@host", "me@", "x".repeat(200), "me@host:22", "`id`"]) {
     assert.equal(sshTarget(bad).ok, false, bad);
   }
-  assert.equal(validFolder(".openmausbot-server"), true);
+  assert.equal(validFolder(".bigmanbot-server"), true);
   assert.equal(validFolder("apps/maus"), true);
   for (const bad of ["../x", "/abs", "a/../b", "a b", "$HOME", "a;b", "", "./a"]) assert.equal(validFolder(bad), false, bad);
 });
@@ -95,8 +95,12 @@ test("install and uninstall scripts take only validated values", () => {
   assert.throws(() => installScript({ version: "0.1.193", platform: "linux-x64", folder: "../etc" }), /install folder/);
   assert.throws(() => uninstallScript({ folder: "$(id)" }), /install folder/);
   assert.throws(() => preflightScript({ port: 80 }), /port/);
+  assert.throws(() => installScript({ version: "0.1.193", platform: "linux-x64", packageName: "bad pkg" }), /package/);
+  assert.throws(() => installScript({ version: "0.1.193", platform: "linux-x64", releaseBase: "http://insecure.example/releases" }), /releaseBase/);
   const script = installScript({ version: "0.1.193", platform: "darwin-arm64", folder: "maus-srv" });
   assert.match(script, /ROOT="\$HOME"\/'maus-srv'/);
+  assert.match(script, new RegExp(`PKG='${PACKAGE_NAME}'`));
+  assert.match(script, /BigmanBot-Releases\/releases/);
   assert.match(script, /6a9724d9b50a5f22b4816cded441b5a8d9ddae546191a5e5b7efa5a5e2ee26d5/);
   assert.match(uninstallScript({}), /rm -rf "\$ROOT\/app" "\$ROOT\/node"/);
   assert.doesNotMatch(uninstallScript({}), /rm -rf "\$ROOT"\n/);
@@ -106,14 +110,14 @@ test("install and uninstall scripts take only validated values", () => {
 test("service files quote paths with spaces, quotes, % and $, and refuse line breaks", () => {
   const layout = serviceLayout({ home: "/home/it's 100% $me", port: 8801 });
   const unit = userSystemdUnit(layout);
-  assert.match(unit, /^ExecStart="\/home\/it's 100%% \$\$me\/\.openmausbot-server\/node\/24\.22\.0\/bin\/node" .* "serve" "--port" "8801" "--data-dir" /m);
-  assert.match(unit, /^Environment="OMB_DATA_DIR=\/home\/it's 100%% \$\$me\/\.openmausbot-server\/data"$/m);
+  assert.match(unit, /^ExecStart="\/home\/it's 100%% \$\$me\/\.bigmanbot-server\/node\/24\.22\.0\/bin\/node" .*\/node_modules\/bigmanbot\/dist-server\/openmausbot\.js" "serve" "--port" "8801" "--data-dir" /m);
+  assert.match(unit, /^Environment="OMB_DATA_DIR=\/home\/it's 100%% \$\$me\/\.bigmanbot-server\/data"$/m);
   assert.match(unit, /^WantedBy=default\.target$/m);
   assert.match(unit, /^Environment="OMB_INSTALLED_BY=desktop-ssh"$/m, "the server knows this app updates it");
   assert.doesNotMatch(unit, /^User=/m);
   const plist = userLaunchdPlist(serviceLayout({ home: "/Users/a&b <c>", port: 8799 }));
-  assert.match(plist, /<string>\/Users\/a&amp;b &lt;c&gt;\/\.openmausbot-server\/data<\/string>/);
-  assert.match(plist, /<string>com\.openmausbot\.server<\/string>/);
+  assert.match(plist, /<string>\/Users\/a&amp;b &lt;c&gt;\/\.bigmanbot-server\/data<\/string>/);
+  assert.match(plist, /<string>com\.bigmanbot\.server<\/string>/);
   assert.throws(() => serviceLayout({ home: "/home/a\nExecStartPre=/bin/evil", port: 8799 }) && userSystemdUnit(serviceLayout({ home: "/home/a\nx", port: 8799 })), /line break/);
 });
 
@@ -167,14 +171,14 @@ function fakeInstallHome() {
     "L=\"$HOME/npm-published\"",
     "case \"$1\" in",
     "  view) [ -f \"$HOME/npmviewslow\" ] && sleep 2; case \"$2\" in",
-    "    openmausbot@*) V=${2#openmausbot@}; if [ ! -f \"$L\" ] || grep -qx \"$V\" \"$L\"; then echo \"$V\"; fi;;",
+    "    bigmanbot@*) V=${2#bigmanbot@}; if [ ! -f \"$L\" ] || grep -qx \"$V\" \"$L\"; then echo \"$V\"; fi;;",
     "    *) if [ -f \"$L\" ]; then tail -n 1 \"$L\"; else echo 0.1.9; fi;;",
     "  esac;;",
     "  install)",
     "    [ -f \"$HOME/npmfail\" ] && { echo 'npm ERR! network' >&2; exit 1; }",
     "    [ -f \"$HOME/npmslow\" ] && sleep 3",
-    "    D=\"$3/node_modules/openmausbot\"; mkdir -p \"$D/dist-server\" \"$npm_config_cache\"; echo x >\"$D/dist-server/openmausbot.js\"",
-    "    printf '{\\n  \"version\": \"%s\"\\n}\\n' \"${4#openmausbot@}\" >\"$D/package.json\"; head -c 200000 /dev/zero >\"$npm_config_cache/blob\";;",
+    "    D=\"$3/node_modules/bigmanbot\"; mkdir -p \"$D/dist-server\" \"$npm_config_cache\"; echo x >\"$D/dist-server/openmausbot.js\"",
+    "    printf '{\\n  \"version\": \"%s\"\\n}\\n' \"${4#bigmanbot@}\" >\"$D/package.json\"; head -c 200000 /dev/zero >\"$npm_config_cache/blob\";;",
     "esac",
   ].join("\n") + "\n");
   chmodSync(join(bin, "node"), 0o755);
@@ -184,11 +188,11 @@ function fakeInstallHome() {
   const run = (text) => {
     try { return { code: 0, out: execFileSync("sh", ["-s"], { input: text, env, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] }) }; } catch (error) { return { code: error.status, out: String(error.stdout) }; }
   };
-  const install = (version, options = {}) => run(installScript({ version, platform: "linux-x64", ...options }));
+  const install = (version, options = {}) => run(installScript({ version, platform: "linux-x64", releaseBase: null, ...options }));
   /** An app folder as an install leaves it. */
   const version = (name) => {
-    mkdirSync(join(root, "app", name, "node_modules", "openmausbot", "dist-server"), { recursive: true });
-    writeFileSync(join(root, "app", name, "node_modules", "openmausbot", "dist-server", "openmausbot.js"), "x");
+    mkdirSync(join(root, "app", name, "node_modules", "bigmanbot", "dist-server"), { recursive: true });
+    writeFileSync(join(root, "app", name, "node_modules", "bigmanbot", "dist-server", "openmausbot.js"), "x");
   };
   const apps = () => readdirSync(join(root, "app")).sort();
   const link = (name) => { try { return readlinkSync(join(root, name)); } catch { return null; } };
@@ -391,7 +395,7 @@ test("a cancel or a dropped connection mid-install leaves the new version ready 
         await until(() => run.out.includes("@@step package"));
         hangUp(run);
         assert.equal(await run.done, 3);
-        assert.ok(existsSync(join(box.root, "app", "0.1.191", "node_modules", "openmausbot", "dist-server", "openmausbot.js")), "the download finished");
+        assert.ok(existsSync(join(box.root, "app", "0.1.191", "node_modules", "bigmanbot", "dist-server", "openmausbot.js")), "the download finished");
         assert.equal(box.link("current"), "app/0.1.190", "still the version that was checked to answer");
         assert.equal(existsSync(join(box.root, ".lock")), false, "the lock is let go");
         // The next run finds it ready: no download, and it switches (then start checks it and can go back).
@@ -460,7 +464,7 @@ test("the preflight reads a pre-release as it is, and counts old versions as roo
       box.version(version);
       writeFileSync(join(box.root, "app", version, "blob"), Buffer.alloc(3 * 1024 * 1024, 1));
     }
-    writeFileSync(join(box.root, "app", "3.0.0-beta.1", "node_modules", "openmausbot", "package.json"), '{\n  "name": "openmausbot",\n  "version": "3.0.0-beta.1"\n}\n');
+    writeFileSync(join(box.root, "app", "3.0.0-beta.1", "node_modules", "bigmanbot", "package.json"), '{\n  "name": "bigmanbot",\n  "version": "3.0.0-beta.1"\n}\n');
     symlinkSync("app/3.0.0-beta.1", join(box.root, "current"));
     symlinkSync("app/0.1.192", join(box.root, "previous"));
     // 0.1.199 is the version this app installs: already there, so kept, not room.
@@ -487,6 +491,7 @@ test("downloads give up on a stalled connection and try again, with the download
   assert.match(script, /curl -fsSL --connect-timeout 20 --speed-limit 51200 --speed-time 30 --max-time 900 --retry 3 /);
   assert.match(script, /wget -q -T 30 -t 4 /);
   assert.match(script, /\|\| fail download /);
+  assert.match(script, new RegExp(RELEASE_DOWNLOAD_BASE.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   assert.throws(() => installScript({ version: "0.1.193", platform: "linux-x64", floor: "1.0.0'; id" }), /floor/);
   assert.match(installScript({ version: "3.0.0-beta.1", platform: "linux-x64" }), /^VERSION='3\.0\.0-beta\.1'$/m);
 });
