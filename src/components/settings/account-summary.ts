@@ -35,6 +35,7 @@ function fromPlan(plan: CloudPlanSnapshot | null): AccountSummary {
 export function useAccountSummary(): AccountSummary {
   const account = typeof window === "undefined" || window.ogb?.remoteClient?.active ? undefined : window.ogb?.cloudAccount;
   const planBridge = account ? undefined : typeof window === "undefined" ? undefined : window.ogb?.cloudPlan;
+  const sheet = account || typeof window === "undefined" ? undefined : window.ogb?.accountSheet;
   const [summary, setSummary] = useState<AccountSummary>(() => {
     const stored = typeof window !== "undefined" ? readStoredTemplateSession() : null;
     return stored?.email ? { signedIn: true, email: stored.email, plan: null, paid: false } : { signedIn: null, email: null, plan: null, paid: false };
@@ -71,23 +72,21 @@ export function useAccountSummary(): AccountSummary {
         }
       };
     }
-    if (planBridge) {
-      void planBridge.state().then((next) => { if (alive) setSummary(withTemplateFallback(fromPlan(next))); }).catch(() => {});
-      return () => {
-        alive = false;
-        if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
-          window.removeEventListener("bigman-template-session-changed", syncTemplate);
-        }
-      };
-    }
-    syncTemplate();
+    const who = sheet?.who?.().catch(() => null) ?? Promise.resolve(null);
+    const plan = planBridge?.state().then(fromPlan).catch(() => null) ?? Promise.resolve(null);
+    if (!sheet && !planBridge) syncTemplate();
+    void Promise.all([who, plan]).then(([person, fromCloud]) => {
+      if (!alive || (!person && !fromCloud)) return;
+      const base = fromCloud ?? { signedIn: null, email: null, plan: null, paid: false };
+      setSummary(withTemplateFallback(person ? { ...base, signedIn: person.signedIn, email: person.email ?? base.email } : base));
+    });
     return () => {
       alive = false;
       if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
         window.removeEventListener("bigman-template-session-changed", syncTemplate);
       }
     };
-  }, [account, planBridge]);
+  }, [account, planBridge, sheet]);
   return summary;
 }
 
@@ -108,5 +107,6 @@ export function accountLine(summary: AccountSummary, { browser, place, openSourc
   if (browser) return summary.email ? `${summary.email} · ${t("settings.account.signedInTo", { place })}` : t("settings.account.signedInTo", { place });
   if (openSource) return summary.email ?? t("settings.account.onThisDevice");
   if (summary.signedIn === false) return t("settings.account.notSignedIn");
+  if (summary.signedIn === null && !summary.plan && !summary.email) return t("settings.account.mausbot");
   return [summary.plan, summary.email].filter(Boolean).join(" · ") || t("settings.account.signedIn");
 }
