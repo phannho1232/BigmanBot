@@ -4,7 +4,8 @@ import { SettingsDialog } from "./settings/SettingsDialog";
 import { Globe, Plus, Trash2 } from "lucide-react";
 import { api, ApiError, type Bot, type BotAnnouncement, type BrowserProfile, type ConfigStatus } from "@/state/store";
 import { sameFields, useStoreActions, useStoreSelector } from "@/state/store-select";
-import { browserProfileDeletionBlockReason, browserProfilesMutation, newBrowserProfileId } from "@/lib/browser-profiles";
+import { browserProfileDeletionBlockReason, browserProfileProxyMutation, browserProfilesMutation, newBrowserProfileId } from "@/lib/browser-profiles";
+import { builtInBrowserEnabled } from "@/lib/feature-flags";
 import { isOwnerOrAdmin } from "@/lib/session";
 import { readSharedSessionState } from "@/lib/shared-session";
 import { t } from "@/lib/i18n";
@@ -12,6 +13,66 @@ import { computerDeviceText } from "@/lib/computer-device";
 import { SignedInSites } from "./SignedInSites";
 import { Select } from "./Select";
 import { browserScope } from "@/lib/team-browser";
+
+function ProfileProxyControl({ profile, disabled, compact = false, onSave }: {
+  profile: BrowserProfile;
+  disabled: boolean;
+  compact?: boolean;
+  onSave: (profileId: string, proxy: string) => Promise<boolean>;
+}) {
+  const [endpoint, setEndpoint] = useState("");
+  const saved = profile.proxySaved === true || profile.proxyConfigured === true;
+  const configured = profile.proxyConfigured === true;
+  const inputCls = compact
+    ? "min-w-0 flex-1 rounded-md border border-hairline/40 bg-inset px-2.5 py-1.5 text-[12px] text-ink outline-none focus:border-accent disabled:opacity-50"
+    : "min-w-0 flex-1 rounded-md border border-hairline/40 bg-app px-2.5 py-1.5 text-[12px] text-ink outline-none focus:border-accent disabled:opacity-50 sm:w-64 sm:flex-none";
+  const btnCls = compact
+    ? "shrink-0 rounded-md bg-control px-2.5 py-1.5 text-[12px] text-ink hover:bg-raised-hover disabled:opacity-50"
+    : "ui-button ui-button-sm shrink-0";
+
+  const submit = async () => {
+    const trimmed = endpoint.trim();
+    if (!trimmed || disabled) return;
+    if (await onSave(profile.id, trimmed)) setEndpoint("");
+  };
+
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className={compact ? "text-[12px] text-ink-secondary" : "text-[12px] text-ink-secondary"}>{t("settings.profiles.proxyLabel")}</span>
+        <input
+          aria-label={t("settings.profiles.proxyAria", { name: profile.name })}
+          autoComplete="off"
+          spellCheck={false}
+          disabled={disabled}
+          placeholder={saved ? t("settings.profiles.proxySavedPlaceholder") : t("settings.profiles.proxyPlaceholder")}
+          value={endpoint}
+          onChange={(event) => setEndpoint(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              void submit();
+            }
+          }}
+          className={inputCls}
+        />
+        <button type="button" disabled={disabled || !endpoint.trim()} onClick={() => void submit()} className={btnCls}>
+          {t("settings.browser.proxySave")}
+        </button>
+        {saved ? (
+          <button type="button" disabled={disabled} onClick={() => void onSave(profile.id, "").then((ok) => { if (ok) setEndpoint(""); })} className={btnCls}>
+            {t("settings.browser.proxyClear")}
+          </button>
+        ) : null}
+      </div>
+      {saved ? (
+        <p className="text-[11px] leading-4 text-ink-secondary">
+          {configured ? t("settings.profiles.proxyConfigured") : t("settings.profiles.proxyInactive")}
+        </p>
+      ) : null}
+    </div>
+  );
+}
 
 /** Security: the server owns session routing and erasure; this UI never handles cookies or partitions. */
 export function BrowserProfilesManager({ bot, onProfileChanged, disabled = false }: {
@@ -130,6 +191,25 @@ export function BrowserProfilesManager({ bot, onProfileChanged, disabled = false
     }
   };
 
+  const saveProxy = async (profileId: string, proxy: string): Promise<boolean> => {
+    if (locked) return false;
+    setBusy(true);
+    setError("");
+    try {
+      const config: ConfigStatus = await api("/api/config", {
+        method: "PATCH",
+        body: JSON.stringify(browserProfileProxyMutation(profiles, profileId, proxy)),
+      });
+      dispatch({ type: "configStatus", config });
+      return true;
+    } catch (cause) {
+      await failed(cause);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const select = async (profileId: string) => {
     if (locked || !currentBot || currentBot.busy || profileId === (currentBot.browserProfile ?? "")) return;
     setBusy(true);
@@ -166,6 +246,9 @@ export function BrowserProfilesManager({ bot, onProfileChanged, disabled = false
       {myChromeOn && <p className="text-[11px] leading-relaxed text-ink-secondary">{t("settings.profiles.myChromeLent", { name: myChromeOn.name, device: computerDeviceText(myChromeOn.device) })}</p>}
       {myChromeOn?.online === false && <p className="text-[11px] leading-relaxed text-ink-secondary">{t("settings.profiles.myChromeLentOffline", { name: myChromeOn.name })}</p>}
     </>;
+  const canEditProxy = !state.config?.team || state.config.browserEngine?.proxyEditable === true;
+  const showProxyRow = (profile: BrowserProfile) =>
+    canEditProxy && !usesMyChrome(profile) && !profile.attachedChrome && (builtInBrowserEnabled(state.config) || profile.proxySaved === true);
   if (settingsLook && !currentBot) {
     return (
       <SettingsGroup label={t("settings.profiles.title")} block="profiles"
@@ -192,6 +275,7 @@ export function BrowserProfilesManager({ bot, onProfileChanged, disabled = false
                       <option value="chrome" disabled={!myChrome && !profile.attachedChrome}>{t("settings.profiles.myChrome")}</option>
                     </Select>
                   </span>
+                  {showProxyRow(profile) && <ProfileProxyControl profile={profile} disabled={locked} onSave={saveProxy} />}
                   {chrome ? chromeNote(profile) : <SignedInSites target={{ profile: profile.id }} sharedBy={users} disabled={locked} />}
                 </span>}>
                 <button type="button" disabled={locked} onClick={() => { setRenaming({ id: profile.id, name: profile.name }); setError(""); }} className="settings-quiet cursor-pointer">{t("settings.profiles.rename")}</button>
@@ -291,6 +375,7 @@ export function BrowserProfilesManager({ bot, onProfileChanged, disabled = false
                         <option value="chrome" disabled={!myChrome && !profile.attachedChrome}>{t("settings.profiles.myChrome")}</option>
                       </Select>
                     </label>
+                    {showProxyRow(profile) && <ProfileProxyControl profile={profile} disabled={locked} compact onSave={saveProxy} />}
                     {chrome ? chromeNote(profile) : <SignedInSites target={{ profile: profile.id }} sharedBy={users} disabled={locked} />}
                   </div>
                 </div>

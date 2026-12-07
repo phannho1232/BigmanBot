@@ -164,4 +164,16 @@ describe("browser profile manager", () => {
     const guest = renderToStaticMarkup(createElement(BrowserProfilesManager, { bot: fixture.bots[0] }));
     expect(guest.match(/Signed-in sites/g)).toHaveLength(1);
   });
+
+  it("renders per-profile proxy controls for built-in profiles and hides them on My Chrome", () => {
+    fixture.profiles = [
+      { id: "work", name: "Work", proxySaved: true, proxyConfigured: true },
+      { id: "mine", name: "Mine", browser: "chrome" },
+    ];
+    const html = renderToStaticMarkup(createElement(BrowserProfilesManager));
+    expect(html).toContain('aria-label="Proxy for Work"');
+    expect(html).toContain("Proxy saved. Enter a new address to replace it.");
+    expect(html).toContain("Active for this profile&#x27;s built-in browser.");
+    expect(html).not.toContain('aria-label="Proxy for Mine"');
+  });
 });

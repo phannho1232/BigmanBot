@@ -14,7 +14,9 @@ interface BrowserProfileRecord {
   partitionId?: string;
 }
 
-/** Partition routing is read-only: never reflect it through a config PATCH. */
+type BrowserProfilePatchItem = { id: string; name: string; browser?: "chrome"; proxy?: string };
+
+/** Partition routing and secrets stay out of generic patches; untouched profiles omit `proxy` so saved values remain. */
 export function browserProfilesForPatch(profiles: BrowserProfileRecord[]): Array<{ id: string; name: string; browser?: "chrome" }> {
   return profiles.map(({ id, name, browser }) => ({ id, name, ...(browser ? { browser } : {}) }));
 }
@@ -23,6 +25,20 @@ export function browserProfilesForPatch(profiles: BrowserProfileRecord[]): Array
 export function browserProfilesMutation(current: BrowserProfileRecord[], next: BrowserProfileRecord[]) {
   return {
     browserProfiles: browserProfilesForPatch(next),
+    expectedBrowserProfiles: browserProfilesForPatch(current),
+  };
+}
+
+/** Sends a proxy update for a single profile (`""` clears it) while keeping every other profile's saved proxy untouched. */
+export function browserProfileProxyMutation(current: BrowserProfileRecord[], profileId: string, proxy: string) {
+  const next: BrowserProfilePatchItem[] = current.map(({ id, name, browser }) => ({
+    id,
+    name,
+    ...(browser ? { browser } : {}),
+    ...(id === profileId ? { proxy } : {}),
+  }));
+  return {
+    browserProfiles: next,
     expectedBrowserProfiles: browserProfilesForPatch(current),
   };
 }

@@ -299,4 +299,65 @@ describe("a session's gate once its browser has ended", () => {
       await egress.close();
     }
   });
+
+  it("routes sessions with a profile proxy override through their own upstream without touching other sessions", async () => {
+    const ownership = { botOwned: async () => false } as unknown as ListenerOwnership;
+    const seenA: string[] = [];
+    const seenDefault: string[] = [];
+    const proxyA = createServer((sock) => {
+      sock.once("data", (d) => {
+        seenA.push(d.toString("utf8").split("\r\n", 1)[0] ?? "");
+        sock.end("HTTP/1.1 200 Connection Established\r\n\r\n");
+      });
+    });
+    const proxyDefault = createServer((sock) => {
+      let step = 0;
+      let buf = Buffer.alloc(0);
+      sock.on("data", (chunk) => {
+        buf = Buffer.concat([buf, Buffer.from(chunk)]);
+        if (step === 0 && buf.length >= 3) {
+          buf = buf.subarray(3);
+          step = 1;
+          sock.write(Buffer.from([5, 0]));
+        } else if (step === 1 && buf.length >= 10) {
+          seenDefault.push(`${[...buf.subarray(4, 8)].join(".")}:${buf.readUInt16BE(8)}`);
+          sock.end(Buffer.from([5, 0, 0, 1, 0, 0, 0, 0, 0, 0]));
+        }
+      });
+    });
+    await Promise.all([
+      new Promise<void>((r) => proxyA.listen(0, "127.0.0.1", r)),
+      new Promise<void>((r) => proxyDefault.listen(0, "127.0.0.1", r)),
+    ]);
+    const portA = (proxyA.address() as AddressInfo).port;
+    const portDefault = (proxyDefault.address() as AddressInfo).port;
+    const egress = new BrowserEgress();
+    egress.configure({
+      host: "server",
+      config: () => ({ proxy: `socks5://127.0.0.1:${portDefault}` }),
+      proxy: (session) => session === "shared:profile-a" ? { protocol: "http", host: "127.0.0.1", port: portA } : undefined,
+      listeners: new OwnListeners("server", { env: {}, ...noScans }),
+      ownership,
+      resolve: async () => [{ address: "93.184.215.14", family: 4 }],
+    });
+    const connectTarget = (gatePort: number) => new Promise<void>((resolve) => {
+      const sock = connect(gatePort, "127.0.0.1", () => {
+        sock.write(Buffer.from([5, 1, 0, 5, 1, 0, 3, 11, ...Buffer.from("example.com"), 0, 80]));
+      });
+      sock.on("error", () => {});
+      sock.on("close", () => resolve());
+      setTimeout(() => { sock.destroy(); resolve(); }, 150);
+    });
+    try {
+      const [gateA, gateB] = await Promise.all([egress.open("shared:profile-a"), egress.open("bot:b")]);
+      await connectTarget(gateA);
+      await connectTarget(gateB);
+      expect(seenA).toEqual(["CONNECT 93.184.215.14:80 HTTP/1.1"]);
+      expect(seenDefault).toEqual(["93.184.215.14:80"]);
+    } finally {
+      await egress.close();
+      proxyA.close();
+      proxyDefault.close();
+    }
+  });
 });

@@ -202,6 +202,21 @@ describe("the bots' browser host with browserEngine.engine set to chrome", () =>
     expect(host.engineSummary({ kind: "unavailable", reason: "agent-browser is not installed", myChrome: true }).proxyConfigured).toBeUndefined();
   });
 
+  it("exposes per-profile proxy status flags without leaking credentials", () => {
+    const { cfg, host } = setup("chrome", { server: true });
+    cfg.browserProfiles = [
+      { id: "fb1", name: "FB 1", proxy: "http://alice:secret@127.0.0.1:8080" },
+      { id: "fb2", name: "FB 2", proxy: "bad-proxy" },
+      { id: "mine", name: "Mine", browser: "chrome", proxy: "socks5://127.0.0.1:1080" },
+    ];
+    expect(host.browserProfilesForStatus()).toEqual([
+      { id: "fb1", name: "FB 1", proxySaved: true, proxyConfigured: true },
+      { id: "fb2", name: "FB 2", proxySaved: true },
+      { id: "mine", name: "Mine", browser: "chrome", proxySaved: true },
+    ]);
+    expect(JSON.stringify(host.browserProfilesForStatus())).not.toContain("secret");
+  });
+
   it("offers the owner's local-sites switch on a self-hosted server, but never on a shared company workspace", () => {
     const unavailable = { kind: "unavailable" as const, reason: "agent-browser is not installed", myChrome: false };
     for (const hosted of [false, true]) {

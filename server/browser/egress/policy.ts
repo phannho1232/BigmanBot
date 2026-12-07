@@ -46,6 +46,45 @@ export function parseSocks5Proxy(value: string | undefined): Socks5Proxy | null 
   return { host, port };
 }
 
+export interface UpstreamProxy {
+  protocol: "socks5" | "http";
+  host: string;
+  port: number;
+  username?: string;
+  password?: string;
+}
+
+const UPSTREAM_PROXY = /^(socks5|http):\/\/(?:([^/?#@\s]+):([^/?#@\s]*)@|([^/?#@:\s]+)@)?(?:\[([0-9a-f:]+)\]|([A-Za-z0-9.-]+)):([0-9]{1,5})\/?$/i;
+
+/** Parses a per-profile upstream proxy (`socks5://` or `http://`, with optional `user:pass`). */
+export function parseUpstreamProxy(value: string | undefined): UpstreamProxy | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  const match = UPSTREAM_PROXY.exec(trimmed);
+  if (!match) return null;
+  const protocol = match[1]!.toLowerCase() as "socks5" | "http";
+  const rawUser = match[2] ?? match[4];
+  const rawPass = match[3] ?? "";
+  const ipv6 = match[5];
+  const named = match[6];
+  const host = ipv6 ?? named;
+  const port = Number(match[7]);
+  if (!host || !Number.isInteger(port) || port < 1 || port > 65_535) return null;
+  if (ipv6 ? isIP(host) !== 6 : host.length > 253 || host.split(".").some((label) => label.length > 63 || !/^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/u.test(label))) return null;
+  if (rawUser === undefined) return { protocol, host, port };
+  let username: string;
+  let password: string;
+  try {
+    username = decodeURIComponent(rawUser);
+    password = decodeURIComponent(rawPass);
+  } catch {
+    return null;
+  }
+  if (!username || /[\r\n\0]/u.test(username) || /[\r\n\0]/u.test(password)) return null;
+  if (protocol === "socks5" && (Buffer.byteLength(username, "utf8") > 255 || Buffer.byteLength(password, "utf8") > 255)) return null;
+  return { protocol, host, port, username, password };
+}
+
 /** An address literal, or a name RFC 6761 and Chrome resolve to loopback themselves. */
 export function namesThisMachine(host: string): boolean {
   return isIP(host) !== 0 || /^(?:[^.]+\.)*localhost\.?$/i.test(host);

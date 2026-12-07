@@ -289,6 +289,10 @@ export interface BrowserProfile {
   browser?: "chrome";
   /** The server config supplies a CDP address for this profile. */
   attachedChrome?: true;
+  /** Whether a per-profile upstream proxy is active; the address is never exposed in config status. */
+  proxyConfigured?: boolean;
+  /** Whether a per-profile upstream proxy is saved on this profile. */
+  proxySaved?: boolean;
   /** Read-only durable Electron routing inherited from legacy profiles.
    * Config PATCH payloads must omit it. */
   partitionId?: string;

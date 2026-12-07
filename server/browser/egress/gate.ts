@@ -14,7 +14,7 @@ import type { Duplex } from "node:stream";
 import type { LinkOpened } from "../../../electron/device-link-protocol.mjs";
 import { cloudHomeConfigured } from "../../cloud-home.ts";
 import { lookupName } from "./names.ts";
-import { addressClass, namesThisMachine, ownAddresses } from "./policy.ts";
+import { addressClass, namesThisMachine, ownAddresses, type UpstreamProxy } from "./policy.ts";
 
 export interface ResolvedAddress { address: string; family: number }
 export interface GateTarget { host: string; port: number }
@@ -32,8 +32,8 @@ export interface GateOptions {
   /** Decided per connection, after the name check, for a public destination only; one that ends before it answers
    * goes the gate's own way. */
   upstream?(target: GateTarget): GateUpstream | null;
-  /** A configured unauthenticated SOCKS5 proxy for public destinations after the local destination policy passes. */
-  upstreamProxy?: () => { host: string; port: number } | null;
+  /** A configured SOCKS5 or HTTP proxy for public destinations after the local destination policy passes. */
+  upstreamProxy?: () => (Omit<UpstreamProxy, "protocol"> & { protocol?: UpstreamProxy["protocol"] }) | null;
   /** This machine's own addresses, which never go upstream: its interfaces unless a test passes them. */
   own?(): BlockList;
   /** The loopback port to listen on where it is free (the one an earlier gate of the same session had), else any. */
@@ -120,56 +120,146 @@ function socksAddress(host: string): Buffer {
   throw new Error("The checked proxy destination is not an IP address.");
 }
 
-/** Open a no-auth SOCKS5 tunnel to a numeric, already policy-checked destination. */
-async function connectSocks5(proxy: { host: string; port: number }, target: GateTarget): Promise<Socket> {
+type ConfiguredProxy = Omit<UpstreamProxy, "protocol"> & { protocol?: UpstreamProxy["protocol"] };
+
+function openProxySocket(proxy: { host: string; port: number }, timeoutMessage: string) {
   const socket = connect({ host: proxy.host, port: proxy.port });
   socket.on("error", () => {});
-  socket.setTimeout(10_000, () => socket.destroy(new Error("SOCKS5 proxy handshake timed out.")));
-  let pending = Buffer.alloc(0);
-  const readAtLeast = (size: number): Promise<Buffer> => new Promise((resolve, reject) => {
-    const cleanup = () => { socket.off("data", onData); socket.off("error", onError); socket.off("close", onClose); };
-    const onError = (error: Error) => { cleanup(); reject(error); };
-    const onClose = () => { cleanup(); reject(new Error("SOCKS5 proxy closed during handshake.")); };
-    const onData = (chunk: Buffer) => {
-      pending = Buffer.concat([pending, chunk]);
-      if (pending.length >= size) {
+  socket.setTimeout(10_000, () => socket.destroy(new Error(timeoutMessage)));
+  let pending: Buffer = Buffer.alloc(0);
+
+  const readChunk = (onChunk: (buf: Buffer) => Buffer | null, eofMessage: string): Promise<Buffer> =>
+    new Promise((resolve, reject) => {
+      const cleanup = () => { socket.off("data", onData); socket.off("error", onError); socket.off("close", onClose); };
+      const tryMatch = () => {
+        const matched = onChunk(pending);
+        if (!matched) return false;
         cleanup();
-        const result = pending.subarray(0, size);
-        pending = pending.subarray(size);
-        resolve(result);
+        resolve(matched);
+        return true;
+      };
+      const onError = (error: Error) => { cleanup(); reject(error); };
+      const onClose = () => { cleanup(); reject(new Error(eofMessage)); };
+      const onData = (chunk: Buffer) => {
+        pending = Buffer.concat([pending, chunk]);
+        try {
+          void tryMatch();
+        } catch (error) {
+          cleanup();
+          reject(error);
+        }
+      };
+      try {
+        if (tryMatch()) return;
+      } catch (error) {
+        reject(error);
+        return;
       }
-    };
-    if (pending.length >= size) {
-      const result = pending.subarray(0, size);
-      pending = pending.subarray(size);
-      resolve(result);
-      return;
-    }
-    socket.on("data", onData); socket.once("error", onError); socket.once("close", onClose);
-  });
-  try {
-    await new Promise<void>((resolve, reject) => {
-      socket.once("connect", resolve); socket.once("error", reject);
+      socket.on("data", onData); socket.once("error", onError); socket.once("close", onClose);
     });
-    socket.write(Buffer.from([5, 1, 0]));
-    const greeting = await readAtLeast(2);
-    if (greeting[0] !== 5 || greeting[1] !== 0) throw new Error("SOCKS5 proxy must allow connections without authentication.");
+
+  return {
+    socket,
+    waitConnected: () => new Promise<void>((resolve, reject) => {
+      socket.once("connect", resolve); socket.once("error", reject);
+    }),
+    readAtLeast: (size: number, eofMessage: string) => readChunk((buf) => {
+      if (buf.length < size) return null;
+      const result = buf.subarray(0, size);
+      pending = buf.subarray(size);
+      return result;
+    }, eofMessage),
+    readHeaders: (maxBytes: number, eofMessage: string) => readChunk((buf) => {
+      const end = buf.indexOf("\r\n\r\n");
+      if (end === -1) {
+        if (buf.length > maxBytes) throw new Error("HTTP proxy header response exceeded limit.");
+        return null;
+      }
+      const result = buf.subarray(0, end);
+      pending = buf.subarray(end + 4);
+      return result;
+    }, eofMessage),
+    finish: () => {
+      if (pending.length) socket.unshift(pending);
+      socket.setTimeout(0);
+      return socket;
+    },
+  };
+}
+
+/** Open a SOCKS5 tunnel (no-auth or RFC 1929 username/password) to a numeric, already policy-checked destination. */
+async function connectSocks5(proxy: ConfiguredProxy, target: GateTarget): Promise<Socket> {
+  const conn = openProxySocket(proxy, "SOCKS5 proxy handshake timed out.");
+  const eof = "SOCKS5 proxy closed during handshake.";
+  try {
+    await conn.waitConnected();
+    const hasAuth = proxy.username !== undefined;
+    conn.socket.write(Buffer.from(hasAuth ? [5, 2, 0, 2] : [5, 1, 0]));
+    const greeting = await conn.readAtLeast(2, eof);
+    if (greeting[0] !== 5 || (greeting[1] !== 0 && !(hasAuth && greeting[1] === 2))) {
+      throw Object.assign(
+        new Error(hasAuth ? "SOCKS5 proxy rejected offered authentication methods." : "SOCKS5 proxy must allow connections without authentication."),
+        { code: hasAuth ? "EACCES" : "ECONNREFUSED" },
+      );
+    }
+    if (greeting[1] === 2) {
+      const user = Buffer.from(proxy.username ?? "", "utf8");
+      const pass = Buffer.from(proxy.password ?? "", "utf8");
+      if (user.length > 255 || pass.length > 255) throw new Error("SOCKS5 credentials exceed 255 bytes.");
+      conn.socket.write(Buffer.concat([Buffer.from([1, user.length]), user, Buffer.from([pass.length]), pass]));
+      const authReply = await conn.readAtLeast(2, eof);
+      if (authReply[0] !== 1 || authReply[1] !== 0) {
+        throw Object.assign(new Error("SOCKS5 proxy rejected credentials."), { code: "EACCES" });
+      }
+    }
     const address = socksAddress(target.host);
     const port = Buffer.alloc(2); port.writeUInt16BE(target.port);
-    socket.write(Buffer.concat([Buffer.from([5, 1, 0]), address, port]));
-    const head = await readAtLeast(4);
-    const domainLength = head[3] === 3 ? await readAtLeast(1) : null;
+    conn.socket.write(Buffer.concat([Buffer.from([5, 1, 0]), address, port]));
+    const head = await conn.readAtLeast(4, eof);
+    const domainLength = head[3] === 3 ? await conn.readAtLeast(1, eof) : null;
     const length = head[3] === 1 ? 4 : head[3] === 4 ? 16 : domainLength?.[0] ?? 0;
     if (!length) throw new Error("SOCKS5 proxy returned an invalid response.");
-    await readAtLeast(length + 2);
+    await conn.readAtLeast(length + 2, eof);
     if (head[1] !== 0) throw Object.assign(new Error("SOCKS5 proxy refused the connection."), { code: head[1] === 2 ? "EACCES" : "ECONNREFUSED" });
-    if (pending.length) socket.unshift(pending);
-    socket.setTimeout(0);
-    return socket;
+    return conn.finish();
   } catch (error) {
-    socket.destroy();
+    conn.socket.destroy();
     throw error;
   }
+}
+
+/** Open an HTTP CONNECT tunnel (optional Basic auth) to a numeric, already policy-checked destination. */
+async function connectHttpProxy(proxy: ConfiguredProxy, target: GateTarget): Promise<Socket> {
+  const conn = openProxySocket(proxy, "HTTP proxy handshake timed out.");
+  const eof = "HTTP proxy closed during handshake.";
+  try {
+    await conn.waitConnected();
+    const authority = isIP(target.host) === 6 ? `[${target.host}]:${target.port}` : `${target.host}:${target.port}`;
+    const headers = [`CONNECT ${authority} HTTP/1.1`, `Host: ${authority}`];
+    if (proxy.username !== undefined) {
+      const token = Buffer.from(`${proxy.username}:${proxy.password ?? ""}`, "utf8").toString("base64");
+      headers.push(`Proxy-Authorization: Basic ${token}`);
+    }
+    conn.socket.write(`${headers.join("\r\n")}\r\n\r\n`);
+    const rawHead = (await conn.readHeaders(16 * 1024, eof)).toString("latin1");
+    const statusLine = rawHead.split("\r\n", 1)[0] ?? "";
+    const statusMatch = /^HTTP\/1\.[01]\s+(\d{3})\b/i.exec(statusLine);
+    const status = statusMatch ? Number(statusMatch[1]) : 0;
+    if (status < 200 || status >= 300) {
+      throw Object.assign(
+        new Error(`HTTP proxy refused CONNECT (${status || "invalid response"}).`),
+        { code: status === 403 || status === 407 ? "EACCES" : "ECONNREFUSED" },
+      );
+    }
+    return conn.finish();
+  } catch (error) {
+    conn.socket.destroy();
+    throw error;
+  }
+}
+
+function connectUpstreamProxy(proxy: ConfiguredProxy, target: GateTarget): Promise<Socket> {
+  return proxy.protocol === "http" ? connectHttpProxy(proxy, target) : connectSocks5(proxy, target);
 }
 
 /** A name for this machine, or an address that is not on the public internet: always the gate's own way, under its own
@@ -352,7 +442,7 @@ export function openGate(options: GateOptions): Promise<EgressGate> {
             if (client.destroyed) return;
             try {
               // The proxy receives only the checked IPs above, not a hostname it could resolve differently.
-              tunnel = await connectSocks5(proxy, { host: address, port: target.port });
+              tunnel = await connectUpstreamProxy(proxy, { host: address, port: target.port });
               break;
             } catch (error) {
               lastError = error;

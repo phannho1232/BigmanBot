@@ -37,7 +37,7 @@ import { fishKeyFromLiveKey, liveConfigSchema, liveConfigWithEnv, liveSettingEnv
 import { ttsConfigSchema, type TtsConfig } from "./tts/config.ts";
 export { FISH_TTS_MODELS, type FishTtsModel } from "./tts/config.ts";
 import { browserEngineConfigSchema, browserEnginePatchSchema, browserProfileSchema, isValidCdpTarget, legacyBrowserProfileSchema, type BrowserEngineConfig, type BrowserProfile } from "./browser/config.ts";
-export type { BrowserProfile } from "./browser/config.ts";
+export type { BrowserProfile } from "./browser/config.ts"; import { mergeSavedBrowserProfile } from "./browser/profile-proxy.ts";
 import { roomContextSettings } from "./room-context-settings.ts"; import { usageCapsSchema, type UsageCapsConfig } from "./usage-caps-config.ts";
 import { localVmConfigSchema } from "./local-vm-settings.ts"; import { configSwitchesPatchShape, configSwitchesStoredShape } from "./config-switches.ts";
 export * from "./local-vm-settings.ts";
@@ -157,6 +157,7 @@ function migrateStoredBrowserProfiles(
     const migrated: BrowserProfile = { id, name: profile.name };
     if (profile.browser) migrated.browser = profile.browser;
     if (profile.cdpUrl) migrated.cdpUrl = profile.cdpUrl;
+    if (profile.proxy) migrated.proxy = profile.proxy;
     if (partitionId !== id) migrated.partitionId = partitionId;
     if (!aliases.has(profile.id)) aliases.set(profile.id, id);
     return migrated;
@@ -899,11 +900,7 @@ export function saveConfig(
     const existingProfiles = new Map(
       (storedProfiles.success ? storedProfiles.data : []).map((profile) => [profile.id, profile]),
     );
-    const nextProfiles: BrowserProfile[] = checkedPatch.browserProfiles.map((profile) => {
-      const previous = existingProfiles.get(profile.id);
-      const cdpUrl = profile.browser === "chrome" ? previous?.cdpUrl : undefined;
-      return { ...profile, ...(previous?.partitionId ? { partitionId: previous.partitionId } : {}), ...(cdpUrl ? { cdpUrl } : {}) };
-    });
+    const nextProfiles: BrowserProfile[] = checkedPatch.browserProfiles.map((profile) => mergeSavedBrowserProfile(profile, existingProfiles.get(profile.id)));
     const routingConflict = browserProfileReplacementConflict(
       storedProfiles.success ? storedProfiles.data : [],
       nextProfiles,

@@ -10,7 +10,7 @@ import { botEngineSessions } from "../../procs.ts";
 import { openGate, resolveTarget, type EgressGate, type GateTarget, type GateUpstream, type ResolvedAddress } from "./gate.ts";
 import { opensFromHome } from "./home-sites.ts";
 import { ListenerOwnership } from "./ownership.ts";
-import { allowList, parseSocks5Proxy, REFUSAL_TEXT, refusalFor, type BrowserEgressConfig, type EgressHost, type EgressRules, type Refusal } from "./policy.ts";
+import { allowList, parseUpstreamProxy, REFUSAL_TEXT, refusalFor, type BrowserEgressConfig, type EgressHost, type EgressRules, type Refusal, type UpstreamProxy } from "./policy.ts";
 import { opensReddit, REDDIT_REFUSAL, refusesReddit } from "./reddit.ts";
 
 /** The server (and its fallbacks), webhooks, the desktop client relay, the companion, its control page and its
@@ -89,6 +89,8 @@ export interface EgressSetup {
    * none of the person's computers shares it; null where this browser may not use a computer's connection. Only the
    * sites that turn away data centres (home-sites.ts) go through it. */
   device?(session: string): GateUpstream | { away: string } | { unshared: true } | null;
+  /** Optional per-session/per-profile upstream proxy override; falls back to `config().proxy` when undefined. */
+  proxy?(session: string): UpstreamProxy | null | undefined;
 }
 
 interface Blocked { target: string; reason: Refusal }
@@ -103,7 +105,7 @@ export const UNSHARED_NOTICE = `Sites that turn away data centres, such as Insta
 /** One gate per running browser session, so a Chrome keeps the port it launched with; released once that browser has
  * ended, and opened again on the same port where it is still free. */
 export class BrowserEgress {
-  private setup: Required<Omit<EgressSetup, "device">> & Pick<EgressSetup, "device"> | null = null;
+  private setup: Required<Omit<EgressSetup, "device" | "proxy">> & Pick<EgressSetup, "device" | "proxy"> | null = null;
   private readonly gates = new Map<string, Promise<EgressGate>>();
   private readonly ports = new Map<string, number>();
   private readonly blocked = new Map<string, Blocked[]>();
@@ -159,13 +161,17 @@ export class BrowserEgress {
     if (!this.setup) return Promise.reject(new Error("The browser's network gate is not set up."));
     let gate = this.gates.get(session);
     if (!gate) {
+      const resolveProxy = () => {
+        const scoped = this.setup?.proxy?.(session);
+        return scoped !== undefined ? scoped : parseUpstreamProxy(this.setup?.config()?.proxy);
+      };
       gate = openGate({
         refuseName: (target) => this.nameRefusal(target.host),
         decide: (target, addresses) => refusalFor(target, addresses, this.rules()),
         onRefusal: (target, reason) => this.note(session, target, reason as Refusal),
         resolve: this.setup.resolve,
-        upstreamProxy: () => parseSocks5Proxy(this.setup?.config()?.proxy),
-        upstream: (target) => !this.setup?.config()?.proxy && opensFromHome(target.host) ? this.through(session) : null,
+        upstreamProxy: resolveProxy,
+        upstream: (target) => !resolveProxy() && opensFromHome(target.host) ? this.through(session) : null,
         port: this.ports.get(session),
       });
       this.gates.set(session, gate);

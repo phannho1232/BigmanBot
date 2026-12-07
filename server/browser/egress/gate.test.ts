@@ -607,3 +607,114 @@ describe("the order addresses are tried in", () => {
     expect(familiesInTurn([])).toEqual([]);
   });
 });
+
+describe("authenticated SOCKS5 and HTTP CONNECT upstream proxies", () => {
+  it("authenticates via RFC 1929 when SOCKS5 proxy has username/password and forwards traffic", async () => {
+    const seen: { auth?: string; target?: string; body?: string } = {};
+    const proxy = NodeNet.createServer((sock) => {
+      let step = 0;
+      let buf = Buffer.alloc(0);
+      sock.on("data", (chunk) => {
+        buf = Buffer.concat([buf, Buffer.from(chunk)]);
+        if (step === 0 && buf.length >= 2 + buf[1]!) {
+          const methods = buf.subarray(2, 2 + buf[1]!);
+          buf = buf.subarray(2 + buf[1]!);
+          if (!methods.includes(2)) return sock.end(Buffer.from([5, 0xff]));
+          step = 1;
+          sock.write(Buffer.from([5, 2]));
+        }
+        if (step === 1 && buf.length >= 3) {
+          const ulen = buf[1]!;
+          if (buf.length < 3 + ulen) return;
+          const plen = buf[2 + ulen]!;
+          if (buf.length < 3 + ulen + plen) return;
+          const u = buf.subarray(2, 2 + ulen).toString("utf8");
+          const p = buf.subarray(3 + ulen, 3 + ulen + plen).toString("utf8");
+          buf = buf.subarray(3 + ulen + plen);
+          seen.auth = `${u}:${p}`;
+          step = 2;
+          sock.write(Buffer.from([1, u === "alice" && p === "secret" ? 0 : 1]));
+          if (u !== "alice" || p !== "secret") return void sock.end();
+        }
+        if (step === 2 && buf.length >= 10 && buf[3] === 1) {
+          seen.target = `${[...buf.subarray(4, 8)].join(".")}:${buf.readUInt16BE(8)}`;
+          buf = buf.subarray(10);
+          step = 3;
+          sock.write(Buffer.from([5, 0, 0, 1, 0, 0, 0, 0, 0, 0]));
+        }
+        if (step === 3 && buf.length) {
+          seen.body = buf.toString("utf8");
+          buf = Buffer.alloc(0);
+          sock.write("ok-socks5");
+        }
+      });
+    });
+    await new Promise<void>((r) => proxy.listen(0, "127.0.0.1", r));
+    const proxyPort = (proxy.address() as NodeNet.AddressInfo).port;
+    const opened = await openGate({
+      decide: (target, addresses) => refusalFor(target, addresses, serverRules, ownAddresses(interfaces())),
+      resolve: async () => [{ address: "93.184.215.14", family: 4 }],
+      upstreamProxy: () => ({ protocol: "socks5", host: "127.0.0.1", port: proxyPort, username: "alice", password: "secret" }),
+    });
+    gates.push(opened);
+    try {
+      const { code, socket } = await connectThrough(opened.port, domainTarget("example.com", 443));
+      expect(code).toBe(0);
+      socket.write("hi");
+      const echoed = await new Promise<string>((r) => socket.once("data", (d) => r(d.toString("utf8"))));
+      socket.destroy();
+      expect(seen).toEqual({ auth: "alice:secret", target: "93.184.215.14:443", body: "hi" });
+      expect(echoed).toBe("ok-socks5");
+    } finally {
+      proxy.close();
+    }
+  });
+
+  it("tunnels public targets via HTTP CONNECT with Basic auth and refuses private targets locally", async () => {
+    const requests: string[] = [];
+    const proxy = NodeNet.createServer((sock) => {
+      let buf = Buffer.alloc(0);
+      let established = false;
+      sock.on("data", (chunk) => {
+        if (established) {
+          sock.write(`echo:${chunk.toString("utf8")}`);
+          return;
+        }
+        buf = Buffer.concat([buf, Buffer.from(chunk)]);
+        const end = buf.indexOf("\r\n\r\n");
+        if (end === -1) return;
+        const reqHead = buf.subarray(0, end).toString("utf8");
+        const tail = buf.subarray(end + 4);
+        requests.push(reqHead);
+        established = true;
+        sock.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+        if (tail.length) sock.write(`echo:${tail.toString("utf8")}`);
+      });
+    });
+    await new Promise<void>((r) => proxy.listen(0, "127.0.0.1", r));
+    const proxyPort = (proxy.address() as NodeNet.AddressInfo).port;
+    const opened = await openGate({
+      decide: (target, addresses) => refusalFor(target, addresses, serverRules, ownAddresses(interfaces())),
+      resolve: async (host) => host === "private.test" ? [{ address: "10.0.0.8", family: 4 }] : [{ address: "93.184.215.14", family: 4 }],
+      upstreamProxy: () => ({ protocol: "http", host: "127.0.0.1", port: proxyPort, username: "bob", password: "pw" }),
+    });
+    gates.push(opened);
+    try {
+      const blocked = await connectThrough(opened.port, domainTarget("private.test", 80));
+      blocked.socket.destroy();
+      expect(blocked.code).toBe(2);
+      expect(requests).toEqual([]);
+
+      const { code, socket } = await connectThrough(opened.port, domainTarget("example.com", 443));
+      expect(code).toBe(0);
+      socket.write("hello");
+      const echoed = await new Promise<string>((r) => socket.once("data", (d) => r(d.toString("utf8"))));
+      socket.destroy();
+      expect(echoed).toBe("echo:hello");
+      expect(requests[0]).toContain("CONNECT 93.184.215.14:443 HTTP/1.1");
+      expect(requests[0]).toContain(`Proxy-Authorization: Basic ${Buffer.from("bob:pw").toString("base64")}`);
+    } finally {
+      proxy.close();
+    }
+  });
+});

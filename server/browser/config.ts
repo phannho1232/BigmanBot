@@ -1,7 +1,7 @@
 // `browserEngine` in config.json.
 import { z } from "zod";
 
-import { browserEgressConfigSchema, type BrowserEgressConfig } from "./egress/policy.ts";
+import { browserEgressConfigSchema, parseUpstreamProxy, type BrowserEgressConfig } from "./egress/policy.ts";
 
 const CDP_PORT = /^[0-9]{1,5}$/;
 const CDP_URL = /^(https?|wss?):\/\/\S+$/i;
@@ -26,6 +26,10 @@ export const browserProfileSchema = z.object({
   name: z.string().trim().min(1).max(40),
   /** "chrome" uses the person's own running Chrome (My Chrome). */
   browser: z.literal("chrome").optional(),
+  /** Optional per-profile upstream proxy (`socks5://` or `http://`, with optional `user:pass`). Never reflected in status. */
+  proxy: z.string().trim().max(512).refine((value) => value === "" || parseUpstreamProxy(value) !== null, {
+    message: "must be a socks5:// or http:// proxy URL (socks5://[user:pass@]host:port or http://[user:pass@]host:port)",
+  }).optional(),
 }).strict();
 
 export const legacyBrowserProfileSchema = browserProfileSchema.extend({

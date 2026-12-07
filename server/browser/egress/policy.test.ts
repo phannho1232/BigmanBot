@@ -1,7 +1,7 @@
 import { BlockList } from "node:net";
 import { describe, expect, it } from "vitest";
 
-import { addressClass, allowList, browserEgressConfigSchema, namesThisMachine, parseAllowEntry, refusalFor, type EgressHost, type EgressRules } from "./policy.ts";
+import { addressClass, allowList, browserEgressConfigSchema, namesThisMachine, parseAllowEntry, parseUpstreamProxy, refusalFor, type EgressHost, type EgressRules } from "./policy.ts";
 
 // A public address this machine holds, and its LAN address.
 const own = new BlockList();
@@ -232,5 +232,24 @@ describe("names that mean this machine", () => {
   it("are address literals and localhost names", () => {
     for (const host of ["127.0.0.1", "::1", "10.0.0.5", "localhost", "LOCALHOST", "localhost.", "app.localhost", "a.b.localhost."]) expect(namesThisMachine(host), host).toBe(true);
     for (const host of ["example.com", "localhost.example.com", "mylocalhost", "localtest.me"]) expect(namesThisMachine(host), host).toBe(false);
+  });
+});
+
+describe("upstream profile proxy parser", () => {
+  it("accepts socks5 and http endpoints with or without credentials", () => {
+    expect(parseUpstreamProxy("socks5://127.0.0.1:1080")).toEqual({ protocol: "socks5", host: "127.0.0.1", port: 1080 });
+    expect(parseUpstreamProxy("socks5://alice:s3cr3t@proxy.example:1080")).toEqual({ protocol: "socks5", host: "proxy.example", port: 1080, username: "alice", password: "s3cr3t" });
+    expect(parseUpstreamProxy("http://127.0.0.1:8080")).toEqual({ protocol: "http", host: "127.0.0.1", port: 8080 });
+    expect(parseUpstreamProxy("http://user%40a:p%3Ass@[::1]:8080/")).toEqual({ protocol: "http", host: "::1", port: 8080, username: "user@a", password: "p:ss" });
+  });
+
+  it("rejects unsupported schemes, malformed hosts/ports, and invalid credentials", () => {
+    for (const bad of [
+      "", "https://127.0.0.1:8443", "http://127.0.0.1", "socks5://proxy.example:0", "socks5://proxy.example:65536",
+      "http://u:p@127.0.0.1:8080/path", "http://u%0d%0a:p@127.0.0.1:8080", `socks5://${"a".repeat(256)}:p@127.0.0.1:1080`,
+      "socks5://..example:1080", "socks5://[:::] :1080",
+    ]) {
+      expect(parseUpstreamProxy(bad), bad).toBeNull();
+    }
   });
 });

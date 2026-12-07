@@ -42,7 +42,7 @@ import { chromeLauncher } from "../browser/chrome/launcher.ts";
 import { LAUNCHER_SECCOMP_FD, browserLanguage, type LauncherBox } from "../browser/chrome/wrapper.ts";
 import type { HostKind } from "../browser/chrome/flags.ts";
 import { browserEngineKind, browserPaneWanted, cloudDisplayWanted, type BrowserEngineKind } from "../browser/config.ts";
-import { parseSocks5Proxy } from "../browser/egress/policy.ts";
+import { parseSocks5Proxy } from "../browser/egress/policy.ts"; import { projectBrowserProfilesForStatus, resolveProfileEgressProxy } from "../browser/profile-proxy.ts";
 import { ChromeEngine, chromeTarget, LiveRouter, profileKey, RuntimeRouter } from "../browser/engines.ts";
 import { agentBrowserLoginFrames } from "../browser/login-frames.ts";
 import { ceilingLines, createBrowserCeiling, killChrome, startCeilingLoop, statmBytes } from "../browser/memory-ceiling.ts";
@@ -409,7 +409,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
   // workspace's network is the operator's, so its stored switch and allow-list are ignored, like MausBot Cloud's.
   const hostedServer = egressHost === "server" && Boolean(deps.HOSTED_WORKSPACE);
   const sitesSwitch = egressHost === "server" && !hostedServer;
-  browserEgress.configure({ host: egressHost, config: () => (hostedServer ? undefined : cfg.browserEngine?.egress), ...(device ? { device } : {}) });
+  browserEgress.configure({ host: egressHost, config: () => (hostedServer ? undefined : cfg.browserEngine?.egress), proxy: (session) => (hostedServer ? undefined : resolveProfileEgressProxy(cfg.browserProfiles, session, audiences.variants(), browserProfilePartitionId, (id) => browserSessionId("", id))), ...(device ? { device } : {}) });
   /** A live bot's, profile's or temporary browser of this data dir, for any audience. */
   const belongs = (session: string) => isTemporaryBrowserSession(session) || audiences.variants().some((suffix) =>
     store.bots.some((bot) => browserSessionId(bot.id + suffix, "") === session)
@@ -591,9 +591,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
   function myChromeAvailable(): boolean {
     return DESKTOP_MANAGED || browserEngineAttachCdpUrl(cfg) !== null || Boolean(lentChrome?.lender());
   }
-  function browserProfilesForStatus() {
-    return (cfg.browserProfiles ?? []).map(({ cdpUrl, ...profile }) => ({ ...profile, ...(cdpUrl && profileCdpUrl(profile.id) ? { attachedChrome: true as const } : {}) }));
-  }
+  function browserProfilesForStatus() { return projectBrowserProfilesForStatus(cfg.browserProfiles, { builtInActive: builtInBrowserEnabled(cfg) && !hostedServer, hasAttachedChrome: (id) => Boolean(profileCdpUrl(id)) }); }
   /** A My Chrome profile on My Cloud: the person's lent Chrome, through this session's door. */
   function lentChromeSession(profileId: string | undefined): boolean {
     return !DESKTOP_MANAGED && !profileCdpUrl(profileId) && browserEngineAttachCdpUrl(cfg) === null && doors !== undefined && usesMyChrome(profileId);

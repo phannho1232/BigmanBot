@@ -28,6 +28,25 @@ describe("Team Cloud browser proxy configuration", () => {
 
     expect(replies).toEqual([{ status: 403, body: { error: "Only the Team Cloud owner can configure the browser proxy." } }]);
   });
+
+  it("also refuses an admin's per-profile proxy change on a Team Cloud", async () => {
+    const replies: Array<{ status: number; body: unknown }> = [];
+    const route = createConfigRoutes({ cloudTeam: true } as unknown as ConfigRouteDeps);
+    const auth: RequestAuth = {
+      kind: "session",
+      session: { id: "admin", scopes: ["admin", "client"], teamRole: "admin" } as never,
+      via: "bearer",
+      scopes: ["admin", "client"],
+    };
+
+    await route({
+      req: {}, res: {}, url: new URL("http://host/api/config"), path: "/api/config", method: "PATCH", auth,
+      json: (_res: unknown, status: number, body: unknown) => { replies.push({ status, body }); },
+      readBody: async () => ({ browserProfiles: [{ id: "work", name: "Work", proxy: "http://u:p@127.0.0.1:8080" }] }),
+    } as unknown as Parameters<typeof route>[0]);
+
+    expect(replies).toEqual([{ status: 403, body: { error: "Only the Team Cloud owner can configure the browser proxy." } }]);
+  });
 });
 
 describe("local desktop browser proxy configuration", () => {
@@ -59,6 +78,35 @@ describe("local desktop browser proxy configuration", () => {
         browserEngine?: { egress?: { proxy?: string } };
       };
       expect(disk.browserEngine?.egress?.proxy).toBe(PROXY);
+
+      const profileProxy = "http://alice:s3cr3t@127.0.0.1:8080";
+      const created = await api("PATCH", {
+        browserProfiles: [{ id: "nick-1", name: "Nick 1", proxy: profileProxy }],
+        expectedBrowserProfiles: [],
+      });
+      expect(created.status).toBe(200);
+      expect(JSON.stringify(created.data)).not.toContain("s3cr3t");
+      expect(JSON.stringify(created.data)).not.toContain(profileProxy);
+
+      const renamed = await api("PATCH", {
+        browserProfiles: [{ id: "nick-1", name: "Nick 1 Renamed" }],
+        expectedBrowserProfiles: [{ id: "nick-1", name: "Nick 1" }],
+      });
+      expect(renamed.status).toBe(200);
+      expect((renamed.data as { browserProfiles?: Array<{ proxySaved?: boolean; proxyConfigured?: boolean }> }).browserProfiles?.[0])
+        .toMatchObject({ proxySaved: true, proxyConfigured: true });
+
+      const diskAfterRename = JSON.parse(readFileSync(join(fixture.info.dataDir, "config.json"), "utf8")) as {
+        browserProfiles?: Array<{ id: string; proxy?: string }>;
+      };
+      expect(diskAfterRename.browserProfiles?.[0]?.proxy).toBe(profileProxy);
+
+      const cleared = await api("PATCH", {
+        browserProfiles: [{ id: "nick-1", name: "Nick 1 Renamed", proxy: "" }],
+        expectedBrowserProfiles: [{ id: "nick-1", name: "Nick 1 Renamed" }],
+      });
+      expect(cleared.status).toBe(200);
+      expect((cleared.data as { browserProfiles?: Array<{ proxySaved?: boolean }> }).browserProfiles?.[0]?.proxySaved).toBeUndefined();
     } finally {
       await fixture.close();
     }

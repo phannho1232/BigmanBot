@@ -169,7 +169,9 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
       }
       if (hostedModels && ["instances", "anthropic", "openai", "openrouter", "openaiCompat", "xai", "mistral", "minimax", "cerebras", "groq", "greenference", "modelgo", "meta", "opencodeGo"].some(key => Object.hasOwn(body, key))) return json(res, 403, { error: HOSTED_PROVIDER_SETTINGS_ERROR });
       const patch = parseConfigPatchForPerson(body);
-      if (deps.cloudTeam && patch.browserEngine?.egress?.proxy !== undefined && !(auth.kind === "session" && auth.session.teamRole === "owner")) {
+      const touchesBrowserProxy = patch.browserEngine?.egress?.proxy !== undefined
+        || patch.browserProfiles?.some((profile) => profile.proxy !== undefined) === true;
+      if (deps.cloudTeam && touchesBrowserProxy && !(auth.kind === "session" && auth.session.teamRole === "owner")) {
         return json(res, 403, { error: "Only the Team Cloud owner can configure the browser proxy." });
       }
       if (patch.threadTitles?.model) {
@@ -270,6 +272,11 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
         const current = cfg.browserProfiles?.find((candidate) => candidate.id === profile.id);
         return current !== undefined && (current.browser ?? null) !== (profile.browser ?? null);
       }).map((profile) => profile.id);
+      const proxyChangedProfileIds = (patch.browserProfiles ?? []).filter((profile) => {
+        if (profile.proxy === undefined) return false;
+        const current = cfg.browserProfiles?.find((candidate) => candidate.id === profile.id);
+        return (current?.proxy?.trim() ?? "") !== profile.proxy.trim();
+      }).map((profile) => profile.id);
       const profileControlConflict = () => removedBrowserProfileIds.some((id) => {
         const target = browserProfilePartitionTarget(cfg, id);
         return target && browserRuntime.heldBy(browserSessionId("", target.partitionId));
@@ -279,11 +286,18 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
         const target = browserProfilePartitionTarget(cfg, id);
         return target && browserRuntime.heldBy(browserSessionId("", target.partitionId));
       })) return json(res, 409, { error: "Release browser control before changing its browser." });
+      if (proxyChangedProfileIds.some((id) => {
+        const target = browserProfilePartitionTarget(cfg, id);
+        return target && browserRuntime.heldBy(browserSessionId("", target.partitionId));
+      })) return json(res, 409, { error: "Release browser control before changing its proxy." });
       if (patch.browserProfiles !== undefined) {
         const currentProfiles = new Map((cfg.browserProfiles ?? []).map((profile) => [profile.id, profile]));
         const nextProfiles = patch.browserProfiles.map((profile) => {
-          const partitionId = currentProfiles.get(profile.id)?.partitionId;
-          return partitionId ? { ...profile, partitionId } : profile;
+          const current = currentProfiles.get(profile.id);
+          const partitionId = current?.partitionId;
+          const { proxy: incomingProxy, ...rest } = profile;
+          const resolvedProxy = incomingProxy === undefined ? current?.proxy : incomingProxy.trim() || undefined;
+          return { ...rest, ...(partitionId ? { partitionId } : {}), ...(resolvedProxy ? { proxy: resolvedProxy } : {}) };
         });
         const routingConflict = browserProfileReplacementConflict(cfg.browserProfiles ?? [], nextProfiles);
         if (routingConflict) return json(res, 409, { error: routingConflict });
@@ -591,6 +605,8 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
         }
         const switching = store.bots.find((bot) => bot.busy && bot.browserProfile && browserChoiceChanged.includes(bot.browserProfile));
         if (switching) return json(res, 409, { error: `stop ${switching.name}'s turn before changing its browser` });
+        const switchingProxy = store.bots.find((bot) => bot.busy && bot.browserProfile && proxyChangedProfileIds.includes(bot.browserProfile));
+        if (switchingProxy) return json(res, 409, { error: `stop ${switchingProxy.name}'s turn before changing its proxy` });
       }
       const browsing = switchingBrowserEngine ? store.bots.find((bot) => bot.busy && bot.browser !== false) : undefined;
       if (browsing) return json(res, 409, { error: `stop ${browsing.name}'s turn before switching the browser` });
@@ -624,7 +640,7 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
         return next === undefined ? [] : [cfg[kind]?.key, next];
       });
       const engineForSwitch = browserEngineStatus();
-      const browsersToClose = browserChoiceChanged.flatMap((id) => {
+      const browsersToClose = [...new Set([...browserChoiceChanged, ...proxyChangedProfileIds])].flatMap((id) => {
         const target = browserProfilePartitionTarget(cfg, id);
         if (!target) return [];
         const session = browserSessionId("", target.partitionId);
