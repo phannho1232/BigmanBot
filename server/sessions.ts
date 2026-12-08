@@ -90,6 +90,8 @@ const sessionSchema = z.object({
   moveIn: z.string().regex(/^[\w-]{1,128}$/).optional(),
   /** An access token for a script (`openmausbot token create`): it ends at expiresAt and never renews. */
   token: z.literal(true).optional(),
+  /** Issued for a few minutes (`issue`'s `expiresInMs`): it ends at expiresAt and never renews. */
+  fixedTerm: z.literal(true).optional(),
   /** Chosen at pairing from platform, user agent, or label heuristics — not from an arbitrary display name alone. Display
    * only (the device list's icon and group): a kind this version doesn't know reads as none, so the file still loads. */
   deviceKind: z.enum(["phone", "laptop", "desktop"]).optional().catch(undefined),
@@ -636,7 +638,8 @@ export class SessionRegistry {
     if (changed) this.persist();
   }
 
-  issue(input: { label: string; scopes: Scope[]; userId?: string; email?: string }): { token: string; session: PublicSession } {
+  /** `expiresInMs`: a sign-in that ends that soon, never renewed. */
+  issue(input: { label: string; scopes: Scope[]; userId?: string; email?: string; expiresInMs?: number }): { token: string; session: PublicSession } {
     return this.issueAccount(input);
   }
 
@@ -674,7 +677,7 @@ export class SessionRegistry {
     return this.issueAccount({ label: "Hosted workspace", email: input.email, userId: `portal:${input.grant}`, scopes: input.scopes }, "portal");
   }
 
-  private issueAccount(input: { label: string; scopes: Scope[]; userId?: string; email?: string }, membershipAuthority?: "portal"): { token: string; session: PublicSession } {
+  private issueAccount(input: { label: string; scopes: Scope[]; userId?: string; email?: string; expiresInMs?: number }, membershipAuthority?: "portal"): { token: string; session: PublicSession } {
     this.refusePersonal(input.scopes);
     this.prune();
     const now = this.now();
@@ -686,8 +689,9 @@ export class SessionRegistry {
       scopes: [...new Set(input.scopes)],
       createdAt: now,
       lastSeenAt: now,
-      expiresAt: now + Math.min(SESSION_TTL_MS, SESSION_MAX_AGE_MS),
+      expiresAt: now + Math.min(SESSION_TTL_MS, SESSION_MAX_AGE_MS, input.expiresInMs ?? Infinity),
     };
+    if (input.expiresInMs !== undefined) record.fixedTerm = true;
     if (input.userId) record.userId = input.userId;
     if (input.email) record.email = input.email;
     if (membershipAuthority) record.membershipAuthority = membershipAuthority;
@@ -776,7 +780,7 @@ export class SessionRegistry {
     this.recheckMembership();
     const record = this.sessions.find((s) => s.id === sessionId);
     const now = this.now();
-    if (!record || record.expiresAt <= now || record.token) return false;
+    if (!record || record.expiresAt <= now || record.token || record.fixedTerm) return false;
     if (record.expiresAt - now > SESSION_RENEW_WHEN_LEFT_MS) return false;
     const proposed = Math.min(now + SESSION_TTL_MS, record.createdAt + SESSION_MAX_AGE_MS);
     const next = record.membershipAuthority === "team" ? teamSessionExpiresAt(Math.max(record.memberCheckedAt ?? record.createdAt, record.vouchedAt ?? 0), proposed) : proposed;

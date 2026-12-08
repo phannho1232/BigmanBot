@@ -19,7 +19,7 @@ import { Select } from "./Select";
 import { cn } from "@/lib/cn";
 import { localizeComputerProblem } from "@/lib/computer-messages";
 import { computerInventoryRequest, jsonPostRequest, type ComputerApiRequest } from "@/lib/computer-requests";
-import { useStore } from "@/state/store";
+import { useStoreSelector } from "@/state/store-select";
 import { placeOffered } from "@/lib/place";
 import { VpsComputersCard } from "./VpsComputersCard"; import { KeysLink } from "./keys/KeysLink"; import { serverFetch } from "@/lib/relay-server";
 
@@ -763,7 +763,7 @@ function SafetyLine({ perBot, path }: { perBot: boolean; path: string }) {
 }
 
 export function LocalComputerSection({ privateOnly = false }: { privateOnly?: boolean }) {
-  const config = useStore().state.config;
+  const config = useStoreSelector((s) => s.config);
   const cloudHome = config?.cloudHome === true;
   const cloudOffered = placeOffered("cloud", config);
   const [status, setStatus] = useState<Status | null>(null);
