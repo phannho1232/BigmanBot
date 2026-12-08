@@ -259,6 +259,10 @@ const threadsConfigSchema = z.object({
   eventLogMaxBytes: z.number().int().min(MIN_THREAD_EVENT_LOG_BYTES).max(MAX_THREAD_EVENT_LOG_BYTES).optional(),
   /** Days a closed or archived thread's event logs survive; absent keeps them forever. */
   eventLogRetentionDays: z.number().int().min(1).max(3650).optional(),
+  /** Days background AI session files survive (`0` turns automatic cleanup off; absent defaults to 7). */
+  aiHistoryRetentionDays: z.number().int().min(0).max(3650).optional(),
+  /** Days working folders survive for finished routine runs or idle threads; absent keeps them forever. */
+  routineWorkspaceRetentionDays: z.number().int().min(1).max(3650).optional(), idleWorkspaceRetentionDays: z.number().int().min(1).max(3650).optional(),
 }).strict();
 const newBotsConfigSchema = z.object({
   /** Effort for a new bot whose model selection names none. */
@@ -270,7 +274,7 @@ const newBotsPatchSchema = z.object({
 const threadsPatchSchema = threadsConfigSchema.extend({
   maxConcurrentPerBot: threadsConfigSchema.shape.maxConcurrentPerBot.optional(),
   eventLogMaxBytes: threadsConfigSchema.shape.eventLogMaxBytes.nullable(),
-  eventLogRetentionDays: threadsConfigSchema.shape.eventLogRetentionDays.nullable(),
+  eventLogRetentionDays: threadsConfigSchema.shape.eventLogRetentionDays.nullable(), aiHistoryRetentionDays: threadsConfigSchema.shape.aiHistoryRetentionDays.nullable(), routineWorkspaceRetentionDays: threadsConfigSchema.shape.routineWorkspaceRetentionDays.nullable(), idleWorkspaceRetentionDays: threadsConfigSchema.shape.idleWorkspaceRetentionDays.nullable(),
 });
 const appConfigSchema = z.object({
   /** Set only by the verified domain endpoint, never by a config patch. */
@@ -438,7 +442,7 @@ export interface AppConfig extends HelperConfig, Pick<z.output<typeof appConfigS
   videoGen?: VideoGenerationConfig;
   live?: LiveConfig;
   profile?: { name?: string; email?: string; aboutMe?: string; avatarUrl?: string }; everyBotRules?: string;
-  threads?: { maxConcurrentPerBot: number; eventLogMaxBytes?: number; eventLogRetentionDays?: number }; burst?: { maxParallel?: number };
+  threads?: { maxConcurrentPerBot: number; eventLogMaxBytes?: number; eventLogRetentionDays?: number; aiHistoryRetentionDays?: number; routineWorkspaceRetentionDays?: number; idleWorkspaceRetentionDays?: number }; burst?: { maxParallel?: number };
   context?: { rebuildBytes?: number; compactAt?: number; autoCompact?: boolean; roomCompactAt?: number; roomSessions?: boolean; replayToolHistory?: boolean };
   vpsIdle?: z.infer<typeof vpsIdleConfigSchema>; localVm?: { mode?: "shared" | "per-bot" | "pool"; maxInstances?: number; idleTimeoutMinutes?: number; preserveInstalledApps?: boolean; memoryGb?: number; cpus?: number };
   browserProfiles?: BrowserProfile[];
@@ -555,17 +559,14 @@ export function cacheKeepWarmSettings(cfg: AppConfig): { enabled: boolean; windo
 }
 
 export function threadEventLogMaxBytes(cfg: AppConfig): number | null {
-  const cap = cfg.threads?.eventLogMaxBytes;
-  return typeof cap === "number" && Number.isFinite(cap) && cap > 0 ? cap : null;
+  const cap = cfg.threads?.eventLogMaxBytes; return typeof cap === "number" && Number.isFinite(cap) && cap > 0 ? cap : null;
 }
-
-export function threadEventLogRetentionDays(cfg: AppConfig): number | null {
-  return cfg.threads?.eventLogRetentionDays ?? null;
-}
-
-export function skillAuthoringEnabled(cfg: AppConfig): boolean {
-  return cfg.features?.skillAuthoring !== false;
-}
+export const DEFAULT_AI_HISTORY_RETENTION_DAYS = 7;
+export const threadEventLogRetentionDays = (cfg: AppConfig): number | null => cfg.threads?.eventLogRetentionDays ?? null;
+export const threadAiHistoryRetentionDays = (cfg: AppConfig): number | null => cfg.threads?.aiHistoryRetentionDays === 0 ? null : (cfg.threads?.aiHistoryRetentionDays ?? DEFAULT_AI_HISTORY_RETENTION_DAYS);
+export const threadRoutineWorkspaceRetentionDays = (cfg: AppConfig): number | null => cfg.threads?.routineWorkspaceRetentionDays ?? null;
+export const threadIdleWorkspaceRetentionDays = (cfg: AppConfig): number | null => cfg.threads?.idleWorkspaceRetentionDays ?? null;
+export const skillAuthoringEnabled = (cfg: AppConfig): boolean => cfg.features?.skillAuthoring !== false;
 
 export const DEFAULT_SKILL_REVIEW_STEPS = 10;
 export const MIN_SKILL_REVIEW_STEPS = 3;

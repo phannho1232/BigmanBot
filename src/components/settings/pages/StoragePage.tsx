@@ -5,6 +5,7 @@ import { settleSeen, storageBand, storageBotNames, storageFullness, storageScope
 import { cleanStorage, measureStorage, rememberStorageSeen, useStorageReport, useStorageSeen } from "@/lib/use-storage-report";
 import { useStoreSelector } from "@/state/store-select";
 import { useTeamPeople } from "@/state/team-people";
+import { RoutineWorkspaceCleanupSettings } from "../../RoutineWorkspaceCleanupSettings";
 import { StorageView } from "../StorageView";
 import { useSettingsShell } from "../settings-shell";
 
@@ -49,6 +50,9 @@ export function StoragePage() {
       else setCleanNote(t("settings.storage.cleanedEmpty"));
     }).finally(() => setCleaning(false));
   };
-  return <StorageView answer={answer} fetchedAt={read.status === "ready" ? read.fetchedAt : now} now={now} nameOf={(id) => names.get(id)}
-    team={ctx.team} measuring={measuring} onMeasure={measure} cleaning={cleaning} cleanNote={cleanNote} onClean={clean} />;
+  return <>
+    <StorageView answer={answer} fetchedAt={read.status === "ready" ? read.fetchedAt : now} now={now} nameOf={(id) => names.get(id)}
+      team={ctx.team} measuring={measuring} onMeasure={measure} cleaning={cleaning} cleanNote={cleanNote} onClean={clean} />
+    {ctx.admin && !ctx.client && <RoutineWorkspaceCleanupSettings />}
+  </>;
 }

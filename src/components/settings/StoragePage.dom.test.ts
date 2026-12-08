@@ -33,6 +33,7 @@ const REPORT = { storage: storageReport(), now: { totalBytes: 100 * GB, freeByte
 
 let root: Root | null = null;
 const requests: string[] = [];
+const bodies: Array<{ method: string; path: string; body: unknown }> = [];
 const task = () => new Promise((resolve) => setTimeout(resolve, 0));
 const settle = async () => { for (let i = 0; i < 25; i++) await task(); };
 
@@ -50,16 +51,29 @@ async function openSettings({ storage, sessionAnswer = ADMIN, config = CONFIG, s
 }) {
   vi.resetModules();
   requests.length = 0;
+  bodies.length = 0;
   FixtureEventSource.opened = [];
+  let currentConfig: Record<string, unknown> = { ...config };
   const answers: Record<string, unknown> = {
-    "/api/instances": { instances: [] }, "/api/config": config, "/api/auth/session": sessionAnswer,
+    "/api/instances": { instances: [] }, "/api/config": currentConfig, "/api/auth/session": sessionAnswer,
     "/api/auth/sessions": { sessions: [{ id: "s1" }], current: "s1" }, "/api/routines": { routines: [], runs: [] },
     "/api/webhooks": { webhooks: [], attempts: [] }, "/api/bots": { bots, groups: [] },
   };
   vi.stubGlobal("EventSource", FixtureEventSource);
   vi.stubGlobal("fetch", (input: string | URL | Request, init?: RequestInit) => {
     const path = String(input instanceof Request ? input.url : input).replace(/^https?:\/\/[^/]+/, "").replace(/\?.*$/, "");
-    requests.push(`${init?.method ?? "GET"} ${path}`);
+    const method = init?.method ?? "GET";
+    requests.push(`${method} ${path}`);
+    if (typeof init?.body === "string") {
+      const parsed = JSON.parse(init.body) as Record<string, unknown>;
+      bodies.push({ method, path, body: parsed });
+      if (method === "PATCH" && path === "/api/config" && parsed.threads && typeof parsed.threads === "object") {
+        const nextThreads: Record<string, unknown> = { maxConcurrentPerBot: 2, ...(currentConfig.threads as Record<string, unknown> | undefined), ...(parsed.threads as Record<string, unknown>) };
+        for (const [k, v] of Object.entries(nextThreads)) if (v === null) delete nextThreads[k];
+        currentConfig = { ...currentConfig, threads: nextThreads };
+        answers["/api/config"] = currentConfig;
+      }
+    }
     if (path === STORAGE && typeof storage === "number") return Promise.resolve(new Response(JSON.stringify({ error: "no" }), { status: storage }));
     return Promise.resolve(new Response(JSON.stringify(path === STORAGE ? storage : answers[path] ?? {})));
   });
@@ -125,5 +139,33 @@ describe("who gets Settings → Storage", () => {
     expect(storageReads()).toBe(1);
     expect(storageInNav()).toBeNull();
     expect(document.querySelector("[data-settings-page-body='storage']")).toBeNull();
+  });
+
+  it("lets an admin configure AI session history (default 7 days), routine working files, and bot-generated files cleanup", async () => {
+    await openSettings({ storage: REPORT, section: "storage" });
+
+    const aiToggle = document.querySelector<HTMLButtonElement>("#ai-history-retention-enabled");
+    const routineToggle = document.querySelector<HTMLButtonElement>("#routine-files-retention-enabled");
+    const botFilesToggle = document.querySelector<HTMLButtonElement>("#bot-files-retention-enabled");
+
+    expect(aiToggle?.getAttribute("aria-checked")).toBe("true");
+    expect((document.querySelector("#ai-history-retention-days") as HTMLInputElement | null)?.value).toBe("7");
+    expect(routineToggle?.getAttribute("aria-checked")).toBe("false");
+    expect(botFilesToggle?.getAttribute("aria-checked")).toBe("false");
+
+    flushSync(() => aiToggle!.click());
+    await settle();
+    expect(bodies).toContainEqual({ method: "PATCH", path: "/api/config", body: { threads: { aiHistoryRetentionDays: 0 } } });
+    expect(document.querySelector("#ai-history-retention-enabled")?.getAttribute("aria-checked")).toBe("false");
+
+    flushSync(() => routineToggle!.click());
+    await settle();
+    expect(bodies).toContainEqual({ method: "PATCH", path: "/api/config", body: { threads: { routineWorkspaceRetentionDays: 14 } } });
+    expect((document.querySelector("#routine-files-retention-days") as HTMLInputElement | null)?.value).toBe("14");
+
+    flushSync(() => botFilesToggle!.click());
+    await settle();
+    expect(bodies).toContainEqual({ method: "PATCH", path: "/api/config", body: { threads: { idleWorkspaceRetentionDays: 14 } } });
+    expect((document.querySelector("#bot-files-retention-days") as HTMLInputElement | null)?.value).toBe("14");
   });
 });
