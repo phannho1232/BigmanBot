@@ -72,6 +72,19 @@ function safeReaddir(dir: string): string[] {
   }
 }
 
+function cleanPlainDirectoryContents(dir: string, add: (res: { bytes: number; removed: number }) => void): void {
+  let stat;
+  try { stat = lstatSync(dir); } catch { return; }
+  if (stat.isSymbolicLink()) return;
+  if (!stat.isDirectory()) {
+    add(removePlainPath(dir));
+    return;
+  }
+  for (const name of safeReaddir(dir)) {
+    add(removePlainPath(join(dir, name)));
+  }
+}
+
 function cleanBrowserProfileCaches(profileDir: string, add: (res: { bytes: number; removed: number }) => void): void {
   for (const sub of ["", "Default"]) {
     const base = sub ? join(profileDir, sub) : profileDir;
@@ -110,8 +123,12 @@ export function cleanWorkspaceStorage(options: CleanStorageOptions): CleanStorag
     removedEntries += res.removed;
   };
 
+  for (const rel of [["tmp"], [".tmp"]]) {
+    cleanPlainDirectoryContents(join(dataDir, ...rel), add);
+  }
+
   for (const rel of [
-    ["tmp"], [".tmp"], ["tunnel-runtime"], ["box-uploads"], ["browser-uploads"],
+    ["tunnel-runtime"], ["box-uploads"], ["browser-uploads"],
     ["browser", "temp"], ["cache", "trash"], ["sync", "trash"], ["sync", "uploads"],
     ["engine-homes", ".held"], ["doctor-backups"], ["tools", "npm-home", "cache"],
   ]) {

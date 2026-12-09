@@ -1,5 +1,5 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import type { Readable, Writable } from "node:stream";
 
 import { spawnBotWork } from "../../oom-score.ts";
@@ -121,6 +121,12 @@ export async function launchChrome(options: LaunchOptions): Promise<ChromeProces
     sandboxHelper: options.sandboxHelper ?? null,
     profileMarker: options.profileMarker ?? null,
   });
+  for (const key of ["TMPDIR", "TMP", "TEMP"] as const) {
+    const dir = env[key]?.trim();
+    if (dir && !existsSync(dir)) {
+      try { mkdirSync(dir, { recursive: true, mode: 0o700 }); } catch {}
+    }
+  }
   const [command, args] = options.wrap ? [options.wrap.command, [...options.wrap.args, options.executablePath, ...argv]] : [options.executablePath, argv];
   const child = spawnBotWork(() => spawn(command, args, { stdio: ["ignore", "pipe", "pipe", "pipe", "pipe"], env, windowsHide: true }));
   let output = "";
