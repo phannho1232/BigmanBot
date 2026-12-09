@@ -11,7 +11,6 @@ import {
   botAvatarUrlFromStoredPath,
   clampAvatarFocus,
   clampAvatarZoom,
-  type BotAvatarCrop,
 } from "../../shared/bot-avatar";
 import { BotAvatar } from "./Avatar";
 import { useBotEditor } from "./bot-settings/BotEditorContext";
@@ -22,13 +21,6 @@ export type AvatarPatch = Partial<
 >;
 
 export const RESET_MASCOT_PATCH: AvatarPatch = { avatarCrop: "mascot", color: "green", mascotExpression: null, mascotBody: "cursor", mascotFaceColor: null, mascotBodyColor: null, mascotMaterial: null };
-
-export const CROP_LABEL: Record<BotAvatarCrop, string> = {
-  get mascot() { return t("i18nExt.g3.avatarEditing.cropMascot"); },
-  get circle() { return t("i18nExt.g3.avatarEditing.cropCircle"); },
-  get rounded() { return t("i18nExt.g3.avatarEditing.cropRounded"); },
-  get square() { return t("i18nExt.g3.avatarEditing.cropSquare"); },
-};
 
 const FRAME_SIZE = 168;
 
