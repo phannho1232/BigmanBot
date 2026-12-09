@@ -5,7 +5,7 @@ import nativeText from "./native-text.cjs";
 
 const appIconDataUrl = `data:image/png;base64,${fs.readFileSync(fileURLToPath(new URL("./resources/app-icon.png", import.meta.url))).toString("base64")}`;
 
-function escapeHtml(value) {
+export function escapeHtml(value) {
   return value.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 }
 
