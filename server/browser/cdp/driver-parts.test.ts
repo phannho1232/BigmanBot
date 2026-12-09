@@ -194,6 +194,13 @@ describe("small rules", () => {
       { url: "https://www.google.com/recaptcha/api2/anchor?k=1", parentId: "main" },
       { url: "https://newassets.hcaptcha.com/captcha/v1/static/hcaptcha.html", parentId: "main" },
     ]).map((check) => check.kind)).toEqual(["Cloudflare Turnstile", "reCAPTCHA", "hCaptcha"]);
+    expect(humanChecksIn([
+      { url: "https://flow.google.com/project/9f1bc487", parentId: null },
+      { url: "https://www.google.com/recaptcha/enterprise/anchor?ar=1&k=1&size=invisible&cb=abc", parentId: "main" },
+      { url: "https://www.recaptcha.net/recaptcha/api2/anchor?k=1&size=invisible", parentId: "main" },
+      { url: "https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/b/turnstile/invisible", parentId: "main" },
+      { url: "https://newassets.hcaptcha.com/captcha/v1/static/hcaptcha.html?size=invisible", parentId: "main" },
+    ])).toEqual([]);
   });
 
   it("draws a picture one pixel per CSS pixel up to 1280 wide, 1568 tall and 1.2 megapixels, and in hundredths below that", () => {

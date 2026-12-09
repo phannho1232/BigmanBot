@@ -6,7 +6,8 @@
 
 import { siteOf } from "../../../shared/site.ts";
 import type { CdpSession, Params } from "./connection.ts";
-import type { FrameRecord } from "./frames.ts";
+import { callOnNode } from "./evaluate.ts";
+import type { FrameRecord, FrameTree } from "./frames.ts";
 
 export const HEALTH_BUFFER_LIMIT = 200;
 const REQUESTS_REMEMBERED = 2_000;
@@ -57,18 +58,68 @@ function hostOf(raw: string): string | null {
   try { return new URL(raw).hostname || null; } catch { return null; }
 }
 
+// Google reCAPTCHA v3 and Enterprise embed both an `anchor?...&size=invisible` badge and a preloaded
+// `bframe` parked off-screen (`visibility: hidden; top: -10000px`) on pages with no active challenge.
+export function humanCheckKind(frame: Pick<FrameRecord, "url" | "parentId">): HumanCheck["kind"] | null {
+  const host = hostOf(frame.url) ?? "";
+  if (host === "challenges.cloudflare.com") {
+    return /\/invisible\b|[?&]size=invisible\b/i.test(frame.url) ? null : "Cloudflare Turnstile";
+  }
+  if (frame.parentId === null && /\/cdn-cgi\/challenge-platform\//.test(frame.url)) return "Cloudflare challenge";
+  if ((host === "www.google.com" || host === "www.recaptcha.net") && /\/recaptcha\//.test(frame.url)) {
+    if (/[?&]size=invisible\b|checkbox-invisible/i.test(frame.url)) return null;
+    if (/\/recaptcha\/[^/?#]+\/(?:background|reload|userverify)\b/i.test(frame.url)) return null;
+    return "reCAPTCHA";
+  }
+  if (host === "hcaptcha.com" || host.endsWith(".hcaptcha.com")) {
+    return /[?&]size=invisible\b/i.test(frame.url) ? null : "hCaptcha";
+  }
+  return null;
+}
+
 export function humanChecksIn(frames: readonly Pick<FrameRecord, "url" | "parentId">[]): HumanCheck[] {
   const found: HumanCheck[] = [];
   for (const frame of frames) {
-    const host = hostOf(frame.url) ?? "";
-    let kind: HumanCheck["kind"] | null = null;
-    if (host === "challenges.cloudflare.com") kind = "Cloudflare Turnstile";
-    else if (frame.parentId === null && /\/cdn-cgi\/challenge-platform\//.test(frame.url)) kind = "Cloudflare challenge";
-    else if ((host === "www.google.com" || host === "www.recaptcha.net") && /\/recaptcha\//.test(frame.url)) kind = "reCAPTCHA";
-    else if (host === "hcaptcha.com" || host.endsWith(".hcaptcha.com")) kind = "hCaptcha";
+    const kind = humanCheckKind(frame);
     if (kind && !found.some((check) => check.kind === kind)) found.push({ kind, frameUrl: reportableUrl(frame.url) });
   }
   return found;
+}
+
+async function isVisibleHumanCheckOwner(tree: FrameTree, frame: FrameRecord): Promise<boolean> {
+  const seen = new Set<string>();
+  for (let current: FrameRecord | undefined = frame; current && current.parentId !== null;) {
+    if (seen.has(current.id)) return false;
+    seen.add(current.id);
+    const parent = tree.get(current.parentId);
+    if (!parent) return false;
+    try {
+      const { backendNodeId } = await parent.session.send<{ backendNodeId: number }>("DOM.getFrameOwner", { frameId: current.id });
+      const shown = await callOnNode<boolean>(tree, { frameId: parent.id, session: parent.session, backendNodeId }, `function () {
+        const box = this.getBoundingClientRect();
+        return box.width >= 100 && box.height >= 50
+          && box.bottom > 0 && box.right > 0
+          && this.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+      }`, [], { readOnly: true });
+      if (!shown) return false;
+    } catch {
+      return false;
+    }
+    current = parent;
+  }
+  return true;
+}
+
+export async function visibleHumanCheckFrames(tree: FrameTree): Promise<FrameRecord[]> {
+  const frames = tree.all();
+  if (!frames.some((frame) => frame.parentId !== null && humanCheckKind(frame) !== null)) return frames;
+  const kept: FrameRecord[] = [];
+  for (const frame of frames) {
+    if (frame.parentId === null || humanCheckKind(frame) === null || await isVisibleHumanCheckOwner(tree, frame)) {
+      kept.push(frame);
+    }
+  }
+  return kept;
 }
 
 class Bounded<T> {

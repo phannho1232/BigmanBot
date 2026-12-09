@@ -7,7 +7,7 @@ import { DriverError, parseNetError } from "./errors.ts";
 import { evaluate, valueInWorld, type EvaluateOptions } from "./evaluate.ts";
 import { FileChoosers, setInputFiles } from "./files.ts";
 import { FrameTree, type FrameTreeNode } from "./frames.ts";
-import { PageHealth, type HealthReport } from "./health.ts";
+import { PageHealth, visibleHumanCheckFrames, type HealthReport } from "./health.ts";
 import { Mouse, type Point } from "./input.ts";
 import { Navigations } from "./navigations.ts";
 import { Keyboard } from "./keyboard.ts";
@@ -432,6 +432,10 @@ export class CdpPage implements ActionContext, WaitContext {
 
   takeHealth(): HealthReport {
     return this.health.take(this.frames.all());
+  }
+
+  async takeVisibleHealth(): Promise<HealthReport> {
+    return this.health.take(await visibleHumanCheckFrames(this.frames));
   }
 
   /** What a copy or cut key press just put on the page's clipboard, from any frame. */

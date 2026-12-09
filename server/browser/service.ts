@@ -631,10 +631,10 @@ export class BrowserService {
     };
   }
 
-  #health(profile: ProfileState, tab: Tab, botId?: string): string | null {
+  async #health(profile: ProfileState, tab: Tab, botId?: string): Promise<string | null> {
     let shown = profile.shown.get(tab);
     if (!shown) profile.shown.set(tab, shown = new HealthShown());
-    const line = pageHealthLine(tab.page.takeHealth(), { pageUrl: tab.page.url(), loaderId: tab.page.lifecycle.loaderId, shown }, botId);
+    const line = pageHealthLine(await tab.page.takeVisibleHealth(), { pageUrl: tab.page.url(), loaderId: tab.page.lifecycle.loaderId, shown }, botId);
     const gate = this.#options.egressNotice?.(profile.key) ?? null;
     return [line, gate].filter(Boolean).join(" ") || null;
   }

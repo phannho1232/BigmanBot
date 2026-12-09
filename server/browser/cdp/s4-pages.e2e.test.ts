@@ -277,6 +277,22 @@ suite("S4 pages, tabs and page state on real Chrome", () => {
     expect(page.takeHealth().failedRequests).toEqual([]);
   });
 
+  it("ignores off-screen or hidden human-check frames until one is actually shown", async () => {
+    await open(`
+      <div id="wrap" style="visibility:hidden;position:absolute;top:-10000px;left:0;opacity:0">
+        <iframe id="bframe" style="width:400px;height:580px"></iframe>
+      </div>
+    `);
+    const frames = page.frames.all().filter((frame) => frame.parentId !== null);
+    expect(frames).toHaveLength(1);
+    frames[0]!.url = "https://www.google.com/recaptcha/enterprise/bframe?hl=vi&k=fake";
+    expect((await page.takeVisibleHealth()).humanChecks).toEqual([]);
+    await page.evaluate(`const wrap = document.getElementById("wrap"); wrap.style.visibility = "visible"; wrap.style.top = "40px"; wrap.style.opacity = "1";`);
+    expect((await page.takeVisibleHealth()).humanChecks).toEqual([
+      { kind: "reCAPTCHA", frameUrl: "https://www.google.com/recaptcha/enterprise/bframe" },
+    ]);
+  });
+
   it("takes pictures one pixel per CSS pixel within the limits a model takes as they are: the viewport, an element and the whole page", async () => {
     await open(`<div id="box" style="margin:40px;width:200px;height:100px;background:red"></div><div style="height:3000px"></div>`);
     expect(await read("[innerWidth, innerHeight]")).toEqual([1280, 720]);
