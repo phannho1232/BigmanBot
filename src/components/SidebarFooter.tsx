@@ -1,4 +1,4 @@
-import { Building2, ChevronDown, ChevronRight } from "lucide-react";
+import { Building2, ChevronDown, ChevronRight, Sparkles } from "lucide-react";
 import { useRef } from "react";
 
 import { appVersion, hidesLocalPhoneApp } from "@/lib/app-links";
@@ -51,6 +51,25 @@ export function SidebarPlaceStatus({ place, className }: { place: WorkspacePlace
   return null;
 }
 
+function SimpleSkillsButton() {
+  const active = useStoreSelector((state) => state.activeView === "skills");
+  const dispatch = useStoreDispatch();
+  const label = t("sidebar.nav.skills");
+  return (
+    <button
+      type="button"
+      data-sidebar-nav="skills"
+      aria-pressed={active}
+      aria-label={label}
+      title={label}
+      onClick={() => dispatch({ type: "showSkills" })}
+      className={cn(SIMPLE_TOP_BUTTON, active && "bg-raised text-accent-text")}
+    >
+      <Sparkles size={16} aria-hidden="true" />
+    </button>
+  );
+}
+
 function SimpleSidebarFooter({ owner, archived }: { owner: string | null; archived?: ArchivedBots }) {
   const cloudHome = useStoreSelector((state) => state.config?.cloudHome === true);
   const place = useSimplePlace();
@@ -69,6 +88,7 @@ function SimpleSidebarFooter({ owner, archived }: { owner: string | null; archiv
       <div className="flex items-center gap-2 not-first:mt-2">
         <SidebarProfileMenu simple={account} />
         <SidebarConnectApps />
+        <SimpleSkillsButton />
         <SidebarVirtualOfficeButton />
         <UpdateIndicator />
         <span className="ms-auto select-none font-mono text-[10px] text-ink-tertiary/70" title={`Bigman Bot v${appVersion()}`}>
