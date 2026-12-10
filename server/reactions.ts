@@ -6,7 +6,7 @@ import { liveCardKind } from "../shared/live-approval.ts";
 import { reactionAnswer, type Reaction, type ReactionDelivery } from "../shared/reactions.ts";
 import type { OptionCardData } from "../shared/wire.ts";
 import { peerName } from "./peer-roster.ts";
-import { personOf, replyExcerpt, type PersonName, type ReplyTarget } from "./replies.ts";
+import { personOf, replyExcerpt, replyTargetText, type PersonName, type ReplyTarget } from "./replies.ts";
 import type { RequestAuth } from "./request-auth.ts";
 import type { BotRecord, Message, Store } from "./store.ts";
 
@@ -60,7 +60,7 @@ const feelings = (message: Message) => (message.reactions ?? [])
   .filter((reaction) => !reactionAnswer(reaction.emoji) || (!message.card && reaction.emoji === "👎"));
 
 const reactionNote = (message: Message, reaction: Entry, userName: PersonName) =>
-  `(${reactorName(reaction, userName)} reacted ${reaction.emoji} to your message “${replyExcerpt(message.text!, 160)}”.)`;
+  `(${reactorName(reaction, userName)} reacted ${reaction.emoji} to your message “${replyExcerpt(replyTargetText(message), 160)}”.)`;
 
 /** `turnIds`: the lines this turn carries. */
 export function withReactionNotes(text: string, path: readonly Message[], turnIds: ReadonlySet<string>, userName: PersonName): string {
@@ -68,7 +68,7 @@ export function withReactionNotes(text: string, path: readonly Message[], turnId
   if (start < 0) return text;
   const before = path.slice(0, start);
   const since = before.findLast((message) => message.role === "user" && !message.peerAsk)?.at ?? 0;
-  const notes = before.flatMap((message) => message.role !== "bot" || message.from || !message.text ? [] : feelings(message)
+  const notes = before.flatMap((message) => message.role !== "bot" || message.from || !replyTargetText(message).trim() ? [] : feelings(message)
     .filter((reaction) => (reaction.at ?? 0) > since)
     .map((reaction) => reactionNote(message, reaction, userName)));
   return notes.length ? `${notes.join("\n")}\n\n${text}` : text;
@@ -84,7 +84,7 @@ export function createRoomReactionNotes(deps: { store: Pick<Store, "groupByThrea
 
   function noted(threadId: string, message: Message, by: string): void {
     const group = deps.store.groupByThread(threadId);
-    if (!group || message.role !== "bot" || !message.from || !message.text) return;
+    if (!group || message.role !== "bot" || !message.from || !replyTargetText(message).trim()) return;
     const key = memberKey(group.id, message.from.botId);
     const entries = waiting.get(key) ?? new Map();
     const id = `${threadId}\n${message.id}\n${by}`;
@@ -104,7 +104,7 @@ export function createRoomReactionNotes(deps: { store: Pick<Store, "groupByThrea
     const notes = [...entries?.values() ?? []].flatMap(({ threadId, messageId, by, at }) => {
       const message = deps.store.messagesFor(threadId).find((candidate) => candidate.id === messageId);
       const reaction = message && feelings(message).find((candidate) => candidate.by === by && (candidate.at ?? 0) === at);
-      return message?.text && message.from?.botId === botId && reaction ? [reactionNote(message, reaction, userName)] : [];
+      return message && replyTargetText(message).trim() && message.from?.botId === botId && reaction ? [reactionNote(message, reaction, userName)] : [];
     });
     return notes.length ? `${notes.join("\n")}\n\n` : "";
   }
@@ -149,7 +149,7 @@ export function createReactions(deps: ReactionDeps) {
       if (!result.ok) throw Object.assign(new Error(result.error), { status: result.status });
       return "answered";
     }
-    if ((target.kind !== "text" && target.kind !== "widget") || !target.text?.trim() || sent.latest === entry.emoji) return "none";
+    if ((target.kind !== "text" && target.kind !== "widget") || !replyTargetText(target).trim() || sent.latest === entry.emoji) return "none";
     const input = { auth, threadId, owner, target: { ...target, reactedWith: entry.emoji }, answer: entry.emoji, sendId: sent.sendId(entry) };
     const inbox = deps.inboxAnswer?.(input) ?? null;
     if (!inbox && answer === "no") return "noted";

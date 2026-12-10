@@ -29,6 +29,21 @@ describe("composer reply strip", () => {
     expect(html).toContain("rtl:-scale-x-100");
     expect(html).toContain('dir="auto"');
   });
+
+  it("shows an attachment label when replying to an image-only message", () => {
+    const imageOnly = {
+      id: "m2",
+      role: "bot",
+      kind: "text",
+      at: 2,
+      text: "",
+      attachments: [{ kind: "image", path: "/api/attachments/jacket.png", mime: "image/png" }],
+    } as Message;
+    const stripHtml = renderToStaticMarkup(createElement(ComposerReplyStrip, { message: imageOnly, onClear: () => {} }));
+    const quoteHtml = renderToStaticMarkup(createElement(ReplyQuote, { message: imageOnly, compact: true }));
+    expect(stripHtml).toContain("[image]");
+    expect(quoteHtml).toContain("[image]");
+  });
 });
 
 describe("reply quote in a sent message", () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { escapeCancelsReply, replyAuthor, replySnippet } from "./replies";
+import { escapeCancelsReply, replyAuthor, replyMessageSnippet, replySnippet } from "./replies";
 import { citationAttachment, createCitationTextSelector, serializeCitation } from "./citations";
 import type { Message } from "@/state/store";
 
@@ -51,5 +51,26 @@ describe("replySnippet markup", () => {
   });
   it("leaves a lone asterisk or underscore alone", () => {
     expect(replySnippet("2 * 3 = 6 and snake_case")).toBe("2 * 3 = 6 and snake_case");
+  });
+
+  it("summarizes attachment-only messages for reply previews", () => {
+    expect(replyMessageSnippet({
+      role: "bot",
+      text: "",
+      attachments: [
+        { kind: "image", path: "/attachments/1.png", mime: "image/png" },
+        { kind: "image", path: "/attachments/2.png", mime: "image/png" },
+      ],
+    })).toBe("[image] [image]");
+    expect(replyMessageSnippet({
+      role: "bot",
+      text: "",
+      attachments: [{ kind: "file", path: "/attachments/report.pdf", mime: "application/pdf", name: "report.pdf" }],
+    })).toBe("report.pdf");
+    expect(replyMessageSnippet({
+      role: "bot",
+      text: "",
+      attachments: [{ kind: "audio", path: "/attachments/note.mp3", mime: "audio/mpeg", text: "Spoken answer" }],
+    })).toBe("Spoken answer");
   });
 });

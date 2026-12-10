@@ -304,14 +304,36 @@ describe("a reply to an app", () => {
     expect(transcriptText(typed, new Map([[row.id, row]]), "Milind")).toBe("[replying to Assistant's app: “[App] Sales by month Revenue up 12%”]\nNice");
   });
 
-  it("finds a reply target among text, widget and app rows with words in them", () => {
-    const rows = [message({ id: "t1" }), page(), message({ id: "o1", kind: "options", text: "Pick" }), page({ id: "a3", text: "" })];
+  it("finds a reply target among text, widget and app rows with words or attachments in them", () => {
+    const imageOnly = message({ id: "img1", text: "", attachments: [{ kind: "image", path: "/attachments/jacket.png", mime: "image/png" }] });
+    const voiceOnly = message({ id: "v1", text: "", attachments: [{ kind: "audio", path: "/attachments/note.mp3", mime: "audio/mpeg", text: "Spoken words" }] });
+    const rows = [message({ id: "t1" }), page(), imageOnly, voiceOnly, message({ id: "o1", kind: "options", text: "Pick" }), page({ id: "a3", text: "" })];
     expect(replyTargetIn(rows, undefined)).toBeUndefined();
     expect(replyTargetIn(rows, "")).toBeUndefined();
     expect(replyTargetIn(rows, "a1")?.kind).toBe("app");
     expect(replyTargetIn(rows, "t1")?.kind).toBe("text");
+    expect(replyTargetIn(rows, "img1")?.id).toBe("img1");
+    expect(replyTargetIn(rows, "v1")?.id).toBe("v1");
     for (const id of ["o1", "a3", "missing"]) expect(() => replyTargetIn(rows, id), id).toThrow("the message being replied to is no longer available");
     expect(() => replyTargetIn(rows, 7)).toThrow("replyToId must be a message id");
+  });
+
+  it("quotes image and file placeholders when replying to an attachment-only message", () => {
+    const twoImages = message({
+      id: "img2",
+      text: "",
+      attachments: [
+        { kind: "image", path: "/attachments/one.png", mime: "image/png" },
+        { kind: "image", path: "/attachments/two.png", mime: "image/png" },
+      ],
+    });
+    const prompt = promptWithReply("keep the text sharp", twoImages);
+    expect(prompt).toContain("--- quoted excerpt ---\n[image] [image]\n--- end quoted excerpt ---");
+    expect(prompt).toContain("Current message:\nkeep the text sharp");
+
+    const reply = message({ id: "u1", role: "user", text: "keep the text sharp", replyToId: "img2" });
+    expect(transcriptText(twoImages, new Map())).toBe("");
+    expect(transcriptText(reply, new Map([["img2", twoImages]]), "Milind")).toBe("[replying to Assistant: “[image] [image]”]\nkeep the text sharp");
   });
 });
 

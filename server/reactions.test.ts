@@ -91,6 +91,23 @@ describe("a reaction on a bot's message", () => {
     expect(withReactionNotes("Better", path, new Set(["u2"]), "Milind")).toBe("Better");
   });
 
+  it("delivers reactions on an image-only bot message", async () => {
+    const { bot, calls, react, say } = fixture();
+    const imageOnly = say({ text: "", attachments: [{ kind: "image", path: "/attachments/jacket.png", mime: "image/png" }] });
+    const result = await react({ auth: OWNER, threadId: bot.threadId, messageId: imageOnly.id, emoji: "👍", reactor: { by: "user" } });
+    expect(result.delivery).toBe("started");
+    expect(calls.replies).toHaveLength(1);
+    expect(withReactionNotes(
+      "Try another angle",
+      [
+        { ...imageOnly, at: 1, reactions: [{ emoji: "👎", by: "p_mira", name: "Mira", at: 5 }] },
+        { id: "u1", at: 6, role: "user", kind: "text", text: "Try another angle" },
+      ],
+      new Set(["u1"]),
+      "Milind",
+    )).toBe("(Mira reacted 👎 to your message “[image]”.)\n\nTry another angle");
+  });
+
   it("never makes a note of a reaction on an open card, which it answers", () => {
     const card = { id: "c1", at: 1, role: "bot", kind: "options", text: "Run it?", card: { requestId: "r1", options: [] }, reactions: [{ emoji: "👎", by: "user", at: 5 }] } as unknown as Message;
     expect(withReactionNotes("Next", [card, { id: "u1", at: 6, role: "user", kind: "text", text: "Next" }], new Set(["u1"]), "Milind")).toBe("Next");

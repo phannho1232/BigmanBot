@@ -18,6 +18,25 @@ export function replySnippet(text: string, limit = 160): string {
   if (clean.length <= limit) return clean;
   return `${clean.slice(0, Math.max(0, limit - 1)).trimEnd()}…`;
 }
+
+export function replyMessageSnippet(
+  message: Pick<Message, "role" | "text" | "attachments">,
+  limit = 160,
+): string {
+  const prose = replySnippet(peerLine(message as Message)?.body ?? message.text ?? "", limit);
+  if (prose) return prose;
+  const spoken = (message.attachments ?? [])
+    .flatMap((attachment) => (attachment.kind === "audio" && attachment.text?.trim() ? [attachment.text.trim()] : []))
+    .join(" ");
+  if (spoken) return replySnippet(spoken, limit);
+  const labels = (message.attachments ?? []).map((attachment) => {
+    if (attachment.kind === "image") return t("chat.reply.image");
+    if (attachment.kind === "file" && attachment.name?.trim()) return attachment.name.trim();
+    return t("chat.reply.file");
+  });
+  return replySnippet(labels.join(" "), limit);
+}
+
 export function replyAuthor(message: Message, fallback?: string): string {
   if (message.role === "user") return peerLine(message)?.name ?? t("chat.you");
   return message.from?.name ?? fallback ?? t("chat.assistant");

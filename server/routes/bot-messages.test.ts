@@ -13,7 +13,7 @@ import type { ModelSelection } from "../contracts.ts";
 import { startFresh } from "../fresh-start.ts";
 import { json, readBody } from "../harness/http.ts";
 import { createRunOwners } from "../host/run-owner.ts";
-import { promptWithReply } from "../replies.ts";
+import { promptWithReply, replyTargetIn } from "../replies.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { acceptedSendMatch, sendFingerprint, SendSequencer } from "../send-idempotency.ts";
 import { _queuedCount, drainSteeredMessages, queuedSteeredMessage, queueSteeredMessage } from "../steer-queue.ts";
@@ -94,14 +94,7 @@ async function fixture(over: Partial<Record<keyof BotMessageRouteDeps, unknown>>
       return { ok: true as const, threadId: input.threadId, message };
     });
   };
-  const replyTarget: BotMessageRouteDeps["resolveReplyTarget"] = (thread, value) => {
-    if (value === undefined || value === null || value === "") return undefined;
-    const target = store.messagesFor(thread).find((message) => message.id === value);
-    if (!target || (target.kind !== "text" && target.kind !== "widget") || !target.text?.trim()) {
-      throw Object.assign(new Error("the message being replied to is no longer available"), { status: 404 });
-    }
-    return target;
-  };
+  const replyTarget: BotMessageRouteDeps["resolveReplyTarget"] = (thread, value) => replyTargetIn(store.messagesFor(thread), value);
 
   // Only what a send touches; any other dependency is absent, and a route that reached for one would throw.
   const deps = {
@@ -1230,5 +1223,19 @@ describe("POST /api/bots/:id/messages with tagged apps", () => {
     expect(refused.status).toBe(400);
     expect(refused.body.error).toBe("apps must be a list of up to 5 app slugs");
     expect(state.accepted).toEqual([]);
+  });
+
+  it("accepts a reply to an image-only bot message", async () => {
+    const { store, threadId, state, post } = await fixture();
+    const imageMsg = store.appendMessage(threadId, {
+      role: "bot",
+      kind: "text",
+      text: "",
+      attachments: [{ kind: "image", path: "/attachments/jacket.png", mime: "image/png" }],
+    });
+    const sent = await post({ threadId, text: "keep the text sharp", replyToId: imageMsg.id, sendId: SEND });
+    expect(sent.status, JSON.stringify(sent.body)).toBe(202);
+    expect(state.accepted.at(-1)?.replyTo?.id).toBe(imageMsg.id);
+    expect(state.prompts.at(-1)).toContain("[image]");
   });
 });
