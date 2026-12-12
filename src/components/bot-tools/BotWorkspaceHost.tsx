@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Calculator } from "lucide-react";
-import { PricingProWorkspace } from "@/components/lazy-screens";
+import { useCallback, useState, type ReactNode } from "react";
+import { Calculator, Users } from "lucide-react";
+import { KocProWorkspace, PricingProWorkspace } from "@/components/lazy-screens";
 import { useBotToolView } from "@/lib/bot-tool-views";
 import type { Bot } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-select";
@@ -18,24 +18,16 @@ export function BotWorkspaceHost({
 }) {
   const dispatch = useStoreDispatch();
   const toolView = useBotToolView(bot);
+  const [, bump] = useState(0);
 
-  const [mode, setMode] = useState<WorkspaceMode>(() => {
-    if (!toolView) return "chat";
-    return rememberedModeByBot.get(bot.id) ?? (toolView.defaultToTool ? "tool" : "chat");
-  });
-
-  useEffect(() => {
-    if (!toolView) {
-      setMode("chat");
-      return;
-    }
-    setMode(rememberedModeByBot.get(bot.id) ?? (toolView.defaultToTool ? "tool" : "chat"));
-  }, [bot.id, toolView]);
+  const mode: WorkspaceMode = !toolView
+    ? "chat"
+    : (rememberedModeByBot.get(bot.id) ?? (toolView.defaultToTool ? "tool" : "chat"));
 
   const switchMode = useCallback(
     (next: WorkspaceMode) => {
       rememberedModeByBot.set(bot.id, next);
-      setMode(next);
+      bump((n) => n + 1);
     },
     [bot.id],
   );
@@ -60,11 +52,25 @@ export function BotWorkspaceHost({
     );
   }
 
+  if (mode === "tool" && toolView.id === "koc-booking") {
+    return (
+      <KocProWorkspace
+        bot={bot}
+        onSwitchToChat={() => switchMode("chat")}
+        onSendToChat={handleSendToChat}
+      />
+    );
+  }
+
+  const isKocTool = toolView.id === "koc-booking";
+  const ReturnIcon = isKocTool ? Users : Calculator;
+  const returnLabel = isKocTool ? "Mở Bảng Book KOC" : "Mở Bảng định giá";
+
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-hairline/40 bg-panel/80 px-4 py-1.5 text-[12px]">
         <span className="inline-flex min-w-0 items-center gap-2 truncate text-ink-secondary pl-9 md:pl-0">
-          <Calculator size={14} className="shrink-0 text-success" />
+          <ReturnIcon size={14} className="shrink-0 text-success" />
           <span className="truncate">Đang ở chế độ Chat AI · {bot.name}</span>
         </span>
         <button
@@ -73,8 +79,8 @@ export function BotWorkspaceHost({
           onClick={() => switchMode("tool")}
           className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-success px-3 text-[12px] font-semibold text-success-ink hover:opacity-90"
         >
-          <Calculator size={13} />
-          Mở Bảng định giá
+          <ReturnIcon size={13} />
+          {returnLabel}
         </button>
       </div>
       <div className="flex min-h-0 flex-1 overflow-hidden">{children}</div>

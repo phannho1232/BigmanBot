@@ -15,5 +15,13 @@ describe("bot tool view registry", () => {
 
     expect(instantBotToolView({ soul: assistant.soul, title: assistant.title })).toBeNull();
     expect(instantBotToolView({ soul: manager.soul, title: manager.title })).toBeNull();
+
+    const kocView = instantBotToolView({
+      name: "Book KOC · TikTok Kangnam",
+      title: "Booking KOC & Affiliate TikTok Shop Kangnam",
+      soul: "Chuyên viên Book KOC",
+    });
+    expect(kocView?.id).toBe("koc-booking");
+    expect(kocView?.defaultToTool).toBe(true);
   });
 });

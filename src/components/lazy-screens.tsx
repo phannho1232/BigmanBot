@@ -113,6 +113,7 @@ export const GrokMoveDialog = lazyScreen("GrokMoveDialog", async () => (await im
 export const TeamLibraryPanel = lazyScreen("TeamLibraryPanel", async () => (await import("./TeamLibraryPanel")).TeamLibraryPanel);
 export const VirtualOfficePage = lazyScreen("VirtualOfficePage", async () => (await import("./VirtualOfficePage")).VirtualOfficePage);
 export const PricingProWorkspace = lazyScreen("PricingProWorkspace", async () => (await import("./bot-tools/PricingProWorkspace")).PricingProWorkspace);
+export const KocProWorkspace = lazyScreen("KocProWorkspace", async () => (await import("./bot-tools/KocProWorkspace")).KocProWorkspace);
 // Only a Team Cloud has it, so no page fetches it ahead.
 export const TeamFilesPage = lazyScreen("TeamFilesPage", async () => (await import("./team-files/TeamFilesPage")).TeamFilesPage);
 

@@ -13,7 +13,8 @@ vi.mock("@/state/store", () => ({
 
 vi.mock("@/components/lazy-screens", async () => {
   const { PricingProWorkspace } = await import("./PricingProWorkspace");
-  return { PricingProWorkspace };
+  const { KocProWorkspace } = await import("./KocProWorkspace");
+  return { PricingProWorkspace, KocProWorkspace };
 });
 
 const { BotWorkspaceHost } = await import("./BotWorkspaceHost");
@@ -110,5 +111,93 @@ describe("BotWorkspaceHost", () => {
     expect(host.querySelector("[data-fake-chat]")).not.toBeNull();
     expect(host.querySelector('[data-bot-tool="ecommerce-pricing"]')).toBeNull();
     expect(host.querySelector("[data-bot-tool-switch]")).toBeNull();
+  });
+
+  it("opens Book KOC bots directly in KocProWorkspace and keeps Tổng Vận Hành in ChatView", () => {
+    const kocBot = {
+      ...plainBot,
+      id: "bot-koc-kn",
+      threadId: "thread-koc-kn",
+      name: "Book KOC · TikTok Kangnam",
+      title: "Booking KOC & Affiliate TikTok Shop Kangnam",
+      soul: "Bạn là chuyên viên Book KOC cho Mỹ phẩm Kangnam.",
+    };
+
+    flushSync(() =>
+      root.render(
+        createElement(BotWorkspaceHost, {
+          bot: kocBot,
+          children: createElement("div", { "data-fake-chat": "yes" }, "KOC Chat"),
+        }),
+      ),
+    );
+
+    expect(host.querySelector('[data-bot-tool="koc-booking"]')).not.toBeNull();
+    expect(host.querySelector("[data-fake-chat]")).toBeNull();
+    expect(host.textContent).toContain("Quản Trị KOC & Affiliate TikTok Shop");
+    expect(host.textContent).toContain("Mã Spark Ads");
+    expect(host.textContent).not.toContain("Shopee AMS");
+    expect(host.querySelector('[aria-label="3 tầng chiến dịch KOC của gian hàng"]')).toBeNull();
+
+    const toChat = host.querySelector<HTMLButtonElement>('[data-bot-tool-switch="chat"]')!;
+    flushSync(() => toChat.click());
+    expect(host.querySelector("[data-fake-chat]")).not.toBeNull();
+    expect(host.textContent).toContain("Mở Bảng Book KOC");
+
+    const backToKoc = host.querySelector<HTMLButtonElement>('[data-bot-tool-switch="tool"]')!;
+    flushSync(() => backToKoc.click());
+    expect(host.querySelector('[data-bot-tool="koc-booking"]')).not.toBeNull();
+
+    const huntBtn = [...host.querySelectorAll("button")].find((btn) =>
+      btn.textContent?.includes("Giao AI quét KOC mới trên sàn"),
+    )!;
+    flushSync(() => huntBtn.click());
+    expect(storeMock.dispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "send",
+        botId: kocBot.id,
+        threadId: kocBot.threadId,
+        text: expect.stringContaining("memory/koc-studio.md"),
+      }),
+    );
+
+    const shopeeKocBot = {
+      ...plainBot,
+      id: "bot-koc-sp",
+      threadId: "thread-koc-sp",
+      name: "Book KOC · Shopee Eundan",
+      title: "Booking KOC Shopee AMS & Hoa Hồng Xtra Eundan",
+      soul: "Bạn là chuyên gia Book KOC Shopee cho Eundan.",
+    };
+    flushSync(() =>
+      root.render(
+        createElement(BotWorkspaceHost, {
+          bot: shopeeKocBot,
+          children: createElement("div", { "data-fake-chat": "yes" }, "Shopee KOC Chat"),
+        }),
+      ),
+    );
+    expect(host.textContent).toContain("Quản Trị KOC & Tiếp Thị Liên Kết Shopee (AMS)");
+    expect(host.textContent).toContain("Link Video / Sub_ID");
+    expect(host.textContent).not.toContain("Mã Spark Ads");
+
+    const chiefBot = {
+      ...plainBot,
+      id: "bot-chief",
+      threadId: "thread-chief",
+      name: "Tổng Vận Hành",
+      title: "Điều Phối Trung Tâm 5 Phòng Ban",
+      soul: "Quản lý CSKH · TikTok Kangnam, Book KOC · TikTok Kangnam, Báo Cáo.",
+    };
+    flushSync(() =>
+      root.render(
+        createElement(BotWorkspaceHost, {
+          bot: chiefBot,
+          children: createElement("div", { "data-fake-chat": "yes" }, "Chief Chat"),
+        }),
+      ),
+    );
+    expect(host.querySelector("[data-fake-chat]")).not.toBeNull();
+    expect(host.querySelector('[data-bot-tool="koc-booking"]')).toBeNull();
   });
 });

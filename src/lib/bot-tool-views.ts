@@ -1,14 +1,18 @@
 import { useEffect, useState } from "react";
 import { api, type Bot } from "@/state/store";
 
-export type BotToolViewId = "ecommerce-pricing";
+export type BotToolViewId = "ecommerce-pricing" | "koc-booking";
+
+export type BotToolCandidate = Pick<Bot, "soul" | "title"> & { name?: string };
 
 export interface BotToolViewDefinition {
   id: BotToolViewId;
   skillName: string;
   defaultToTool: boolean;
-  matchesBot(bot: Pick<Bot, "soul" | "title">): boolean;
+  matchesBot(bot: BotToolCandidate): boolean;
 }
+
+const KOC_BOT_NAME_RE = /(?:^|[\s·—–\-_/([|])(book\s*koc|booking\s*koc|tìm\s*koc|mời\s*koc|quản\s*trị\s*koc|koc\s*pro|koc\s*studio)(?:$|[\s·—–\-_/)\]|,:])/i;
 
 export const BOT_TOOL_VIEWS: readonly BotToolViewDefinition[] = [
   {
@@ -20,9 +24,18 @@ export const BOT_TOOL_VIEWS: readonly BotToolViewDefinition[] = [
       return soul.includes("ecommerce-pricing") || soul.includes("pricing-calc.mjs");
     },
   },
+  {
+    id: "koc-booking",
+    skillName: "koc-studio-sync",
+    defaultToTool: true,
+    matchesBot(bot) {
+      const heading = `${bot.name ?? ""} ${bot.title ?? ""}`;
+      return KOC_BOT_NAME_RE.test(heading);
+    },
+  },
 ];
 
-export function instantBotToolView(bot: Pick<Bot, "soul" | "title"> | null | undefined): BotToolViewDefinition | null {
+export function instantBotToolView(bot: BotToolCandidate | null | undefined): BotToolViewDefinition | null {
   if (!bot) return null;
   return BOT_TOOL_VIEWS.find((view) => view.matchesBot(bot)) ?? null;
 }
@@ -33,27 +46,12 @@ export function clearBotToolViewCache(): void {
   skillToolCache.clear();
 }
 
-export function useBotToolView(bot: Pick<Bot, "id" | "soul" | "title"> | null | undefined): BotToolViewDefinition | null {
+export function useBotToolView(bot: (BotToolCandidate & Pick<Bot, "id">) | null | undefined): BotToolViewDefinition | null {
   const instant = instantBotToolView(bot);
-  const [resolvedId, setResolvedId] = useState<BotToolViewId | null>(() => {
-    if (instant) return instant.id;
-    if (bot && skillToolCache.has(bot.id)) return skillToolCache.get(bot.id) ?? null;
-    return null;
-  });
+  const [, bump] = useState(0);
 
   useEffect(() => {
-    if (!bot) {
-      setResolvedId(null);
-      return;
-    }
-    if (instant) {
-      setResolvedId(instant.id);
-      return;
-    }
-    if (skillToolCache.has(bot.id)) {
-      setResolvedId(skillToolCache.get(bot.id) ?? null);
-      return;
-    }
+    if (!bot || instant || skillToolCache.has(bot.id)) return;
     let cancelled = false;
     void api<{ skills?: Array<{ name?: string; enabled?: boolean }> }>(`/api/bots/${encodeURIComponent(bot.id)}/skills`, { background: true })
       .then((data) => {
@@ -63,17 +61,16 @@ export function useBotToolView(bot: Pick<Bot, "id" | "soul" | "title"> | null | 
         );
         const match = BOT_TOOL_VIEWS.find((view) => enabledNames.has(view.skillName)) ?? null;
         skillToolCache.set(bot.id, match?.id ?? null);
-        setResolvedId(match?.id ?? null);
+        bump((n) => n + 1);
       })
-      .catch(() => {
-        if (!cancelled) setResolvedId(null);
-      });
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [bot?.id, instant]);
+  }, [bot, instant]);
 
   if (instant) return instant;
-  if (!resolvedId) return null;
-  return BOT_TOOL_VIEWS.find((view) => view.id === resolvedId) ?? null;
+  const cachedId = bot ? (skillToolCache.get(bot.id) ?? null) : null;
+  if (!cachedId) return null;
+  return BOT_TOOL_VIEWS.find((view) => view.id === cachedId) ?? null;
 }
