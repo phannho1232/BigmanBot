@@ -114,6 +114,7 @@ export const TeamLibraryPanel = lazyScreen("TeamLibraryPanel", async () => (awai
 export const VirtualOfficePage = lazyScreen("VirtualOfficePage", async () => (await import("./VirtualOfficePage")).VirtualOfficePage);
 export const PricingProWorkspace = lazyScreen("PricingProWorkspace", async () => (await import("./bot-tools/PricingProWorkspace")).PricingProWorkspace);
 export const KocProWorkspace = lazyScreen("KocProWorkspace", async () => (await import("./bot-tools/KocProWorkspace")).KocProWorkspace);
+export const WarehouseProWorkspace = lazyScreen("WarehouseProWorkspace", async () => (await import("./bot-tools/WarehouseProWorkspace")).WarehouseProWorkspace);
 // Only a Team Cloud has it, so no page fetches it ahead.
 export const TeamFilesPage = lazyScreen("TeamFilesPage", async () => (await import("./team-files/TeamFilesPage")).TeamFilesPage);
 

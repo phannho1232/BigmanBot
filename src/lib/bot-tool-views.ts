@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type Bot } from "@/state/store";
 
-export type BotToolViewId = "ecommerce-pricing" | "koc-booking";
+export type BotToolViewId = "ecommerce-pricing" | "koc-booking" | "warehouse-management";
 
 export type BotToolCandidate = Pick<Bot, "soul" | "title"> & { name?: string };
 
@@ -13,6 +13,7 @@ export interface BotToolViewDefinition {
 }
 
 const KOC_BOT_NAME_RE = /(?:^|[\s·—–\-_/([|])(book\s*koc|booking\s*koc|tìm\s*koc|mời\s*koc|quản\s*trị\s*koc|koc\s*pro|koc\s*studio)(?:$|[\s·—–\-_/)\]|,:])/i;
+const WAREHOUSE_BOT_NAME_RE = /(?:^|[\s·—–\-_/([|])(kho\s*vận|quản\s*trị\s*kho|tồn\s*kho\s*fefo|warehouse\s*pro|warehouse\s*studio)(?:$|[\s·—–\-_/)\]|,:])/i;
 
 export const BOT_TOOL_VIEWS: readonly BotToolViewDefinition[] = [
   {
@@ -31,6 +32,15 @@ export const BOT_TOOL_VIEWS: readonly BotToolViewDefinition[] = [
     matchesBot(bot) {
       const heading = `${bot.name ?? ""} ${bot.title ?? ""}`;
       return KOC_BOT_NAME_RE.test(heading);
+    },
+  },
+  {
+    id: "warehouse-management",
+    skillName: "warehouse-studio-sync",
+    defaultToTool: true,
+    matchesBot(bot) {
+      const heading = `${bot.name ?? ""} ${bot.title ?? ""}`;
+      return WAREHOUSE_BOT_NAME_RE.test(heading);
     },
   },
 ];

@@ -23,5 +23,21 @@ describe("bot tool view registry", () => {
     });
     expect(kocView?.id).toBe("koc-booking");
     expect(kocView?.defaultToTool).toBe(true);
+
+    const warehouseView = instantBotToolView({
+      name: "Kho Vận · Shopee Eundan",
+      title: "Đơn Hàng, FEFO & Chia Tồn Đệm Shopee Eundan",
+      soul: "Chuyên viên Kho Vận",
+    });
+    expect(warehouseView?.id).toBe("warehouse-management");
+    expect(warehouseView?.defaultToTool).toBe(true);
+
+    expect(
+      instantBotToolView({
+        name: "Tổng Vận Hành",
+        title: "Điều phối trung tâm",
+        soul: "Quản lý Kho Vận · TikTok Kangnam và Book KOC · TikTok Kangnam",
+      }),
+    ).toBeNull();
   });
 });

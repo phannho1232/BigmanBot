@@ -14,7 +14,8 @@ vi.mock("@/state/store", () => ({
 vi.mock("@/components/lazy-screens", async () => {
   const { PricingProWorkspace } = await import("./PricingProWorkspace");
   const { KocProWorkspace } = await import("./KocProWorkspace");
-  return { PricingProWorkspace, KocProWorkspace };
+  const { WarehouseProWorkspace } = await import("./WarehouseProWorkspace");
+  return { PricingProWorkspace, KocProWorkspace, WarehouseProWorkspace };
 });
 
 const { BotWorkspaceHost } = await import("./BotWorkspaceHost");
@@ -199,5 +200,39 @@ describe("BotWorkspaceHost", () => {
     );
     expect(host.querySelector("[data-fake-chat]")).not.toBeNull();
     expect(host.querySelector('[data-bot-tool="koc-booking"]')).toBeNull();
+  });
+
+  it("opens Kho Vận bots directly in WarehouseProWorkspace with cross-channel Eundan buffer controls", () => {
+    const warehouseBot = {
+      ...plainBot,
+      id: "bot-kv-sp-ed",
+      threadId: "thread-kv-sp-ed",
+      name: "Kho Vận · Shopee Eundan",
+      title: "Đơn Hàng, FEFO & Chia Tồn Đệm Shopee Eundan",
+      soul: "Quản lý tồn kho FEFO và Sao Quả Tạ Shopee Eundan.",
+    };
+
+    flushSync(() =>
+      root.render(
+        createElement(BotWorkspaceHost, {
+          bot: warehouseBot,
+          children: createElement("div", { "data-fake-chat": "yes" }, "Warehouse Chat"),
+        }),
+      ),
+    );
+
+    expect(host.querySelector('[data-bot-tool="warehouse-management"]')).not.toBeNull();
+    expect(host.querySelector("[data-fake-chat]")).toBeNull();
+    expect(host.textContent).toContain("Quản Trị Kho Vận, Lô FEFO & Chống Sao Quả Tạ Shopee");
+    expect(host.textContent).toContain("Cân đối tồn đệm 2 sàn");
+
+    const toChat = host.querySelector<HTMLButtonElement>('[data-bot-tool-switch="chat"]')!;
+    flushSync(() => toChat.click());
+    expect(host.querySelector("[data-fake-chat]")).not.toBeNull();
+    expect(host.textContent).toContain("Mở Bảng Kho Vận");
+
+    const backToTool = host.querySelector<HTMLButtonElement>('[data-bot-tool-switch="tool"]')!;
+    flushSync(() => backToTool.click());
+    expect(host.querySelector('[data-bot-tool="warehouse-management"]')).not.toBeNull();
   });
 });
