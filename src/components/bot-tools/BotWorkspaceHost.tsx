@@ -1,6 +1,11 @@
 import { useCallback, useState, type ReactNode } from "react";
-import { Boxes, Calculator, Users } from "lucide-react";
-import { KocProWorkspace, PricingProWorkspace, WarehouseProWorkspace } from "@/components/lazy-screens";
+import { BarChart3, Boxes, Calculator, Users } from "lucide-react";
+import {
+  KocProWorkspace,
+  PricingProWorkspace,
+  ReportProWorkspace,
+  WarehouseProWorkspace,
+} from "@/components/lazy-screens";
 import { useBotToolView } from "@/lib/bot-tool-views";
 import type { Bot } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-select";
@@ -72,18 +77,32 @@ export function BotWorkspaceHost({
     );
   }
 
+  if (mode === "tool" && toolView.id === "daily-report") {
+    return (
+      <ReportProWorkspace
+        bot={bot}
+        onSwitchToChat={() => switchMode("chat")}
+        onSendToChat={handleSendToChat}
+      />
+    );
+  }
+
   const ReturnIcon =
     toolView.id === "koc-booking"
       ? Users
       : toolView.id === "warehouse-management"
         ? Boxes
-        : Calculator;
+        : toolView.id === "daily-report"
+          ? BarChart3
+          : Calculator;
   const returnLabel =
     toolView.id === "koc-booking"
       ? "Mở Bảng Book KOC"
       : toolView.id === "warehouse-management"
         ? "Mở Bảng Kho Vận"
-        : "Mở Bảng định giá";
+        : toolView.id === "daily-report"
+          ? "Mở Bảng Báo Cáo"
+          : "Mở Bảng định giá";
 
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">

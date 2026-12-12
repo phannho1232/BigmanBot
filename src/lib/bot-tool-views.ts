@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
 import { api, type Bot } from "@/state/store";
 
-export type BotToolViewId = "ecommerce-pricing" | "koc-booking" | "warehouse-management";
+export type BotToolViewId =
+  | "ecommerce-pricing"
+  | "koc-booking"
+  | "warehouse-management"
+  | "daily-report";
 
 export type BotToolCandidate = Pick<Bot, "soul" | "title"> & { name?: string };
 
@@ -14,6 +18,8 @@ export interface BotToolViewDefinition {
 
 const KOC_BOT_NAME_RE = /(?:^|[\s·—–\-_/([|])(book\s*koc|booking\s*koc|tìm\s*koc|mời\s*koc|quản\s*trị\s*koc|koc\s*pro|koc\s*studio)(?:$|[\s·—–\-_/)\]|,:])/i;
 const WAREHOUSE_BOT_NAME_RE = /(?:^|[\s·—–\-_/([|])(kho\s*vận|quản\s*trị\s*kho|tồn\s*kho\s*fefo|warehouse\s*pro|warehouse\s*studio)(?:$|[\s·—–\-_/)\]|,:])/i;
+const REPORT_BOT_NAME_RE = /(?:^|[\s·—–\-_/([|])(báo\s*cáo(?:\s*chỉ\s*số(?:\s*hàng\s*ngày)?)?|report\s*pro|report\s*studio)(?:$|[\s·—–\-_/)\]|,:])/i;
+const REPORT_BOT_EXCLUDE_RE = /(zalo|trợ\s*lý\s*báo\s*cáo|cảnh\s*báo\s*khẩn|tổng\s*vận\s*hành)/i;
 
 export const BOT_TOOL_VIEWS: readonly BotToolViewDefinition[] = [
   {
@@ -41,6 +47,15 @@ export const BOT_TOOL_VIEWS: readonly BotToolViewDefinition[] = [
     matchesBot(bot) {
       const heading = `${bot.name ?? ""} ${bot.title ?? ""}`;
       return WAREHOUSE_BOT_NAME_RE.test(heading);
+    },
+  },
+  {
+    id: "daily-report",
+    skillName: "report-studio-sync",
+    defaultToTool: true,
+    matchesBot(bot) {
+      const heading = `${bot.name ?? ""} ${bot.title ?? ""}`;
+      return !REPORT_BOT_EXCLUDE_RE.test(heading) && REPORT_BOT_NAME_RE.test(heading);
     },
   },
 ];

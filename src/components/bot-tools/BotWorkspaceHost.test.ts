@@ -15,7 +15,8 @@ vi.mock("@/components/lazy-screens", async () => {
   const { PricingProWorkspace } = await import("./PricingProWorkspace");
   const { KocProWorkspace } = await import("./KocProWorkspace");
   const { WarehouseProWorkspace } = await import("./WarehouseProWorkspace");
-  return { PricingProWorkspace, KocProWorkspace, WarehouseProWorkspace };
+  const { ReportProWorkspace } = await import("./ReportProWorkspace");
+  return { PricingProWorkspace, KocProWorkspace, WarehouseProWorkspace, ReportProWorkspace };
 });
 
 const { BotWorkspaceHost } = await import("./BotWorkspaceHost");
@@ -234,5 +235,91 @@ describe("BotWorkspaceHost", () => {
     const backToTool = host.querySelector<HTMLButtonElement>('[data-bot-tool-switch="tool"]')!;
     flushSync(() => backToTool.click());
     expect(host.querySelector('[data-bot-tool="warehouse-management"]')).not.toBeNull();
+  });
+
+  it("opens Báo Cáo bots directly in ReportProWorkspace while keeping Trợ Lý Báo Cáo & Cảnh Báo Zalo in ChatView", () => {
+    const reportTikTokBot = {
+      ...plainBot,
+      id: "bot-rep-tt-kn",
+      threadId: "thread-rep-tt-kn",
+      name: "Báo Cáo · TikTok Kangnam",
+      title: "Báo Cáo Chỉ Số Hàng Ngày TikTok Shop Kangnam",
+      soul: "Tổng hợp Net GMV, CIR, MER cho Mỹ phẩm Kangnam.",
+    };
+
+    flushSync(() =>
+      root.render(
+        createElement(BotWorkspaceHost, {
+          bot: reportTikTokBot,
+          children: createElement("div", { "data-fake-chat": "yes" }, "Report Chat"),
+        }),
+      ),
+    );
+
+    expect(host.querySelector('[data-bot-tool="daily-report"]')).not.toBeNull();
+    expect(host.querySelector("[data-fake-chat]")).toBeNull();
+    expect(host.textContent).toContain("Bảng Báo Cáo Điều Hành 60 Giây · TikTok Shop");
+    expect(host.textContent).toContain("Chi Ads · CIR & MER");
+
+    const toChat = host.querySelector<HTMLButtonElement>('[data-bot-tool-switch="chat"]')!;
+    flushSync(() => toChat.click());
+    expect(host.querySelector("[data-fake-chat]")).not.toBeNull();
+    expect(host.textContent).toContain("Mở Bảng Báo Cáo");
+
+    const backToTool = host.querySelector<HTMLButtonElement>('[data-bot-tool-switch="tool"]')!;
+    flushSync(() => backToTool.click());
+    expect(host.querySelector('[data-bot-tool="daily-report"]')).not.toBeNull();
+
+    const pullBtn = [...host.querySelectorAll("button")].find((btn) =>
+      btn.textContent?.includes("Giao AI tổng hợp số liệu hôm nay"),
+    )!;
+    flushSync(() => pullBtn.click());
+    expect(storeMock.dispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "send",
+        botId: reportTikTokBot.id,
+        threadId: reportTikTokBot.threadId,
+        text: expect.stringContaining("report-studio.mjs set-metrics"),
+      }),
+    );
+
+    const reportShopeeBot = {
+      ...plainBot,
+      id: "bot-rep-sp-ed",
+      threadId: "thread-rep-sp-ed",
+      name: "Báo Cáo · Shopee Eundan",
+      title: "Báo Cáo Chỉ Số Hàng Ngày Shopee Eundan",
+      soul: "Tổng hợp Net GMV, TACOS, Sao Quả Tạ Shopee Eundan.",
+    };
+    flushSync(() =>
+      root.render(
+        createElement(BotWorkspaceHost, {
+          bot: reportShopeeBot,
+          children: createElement("div", { "data-fake-chat": "yes" }, "Shopee Report Chat"),
+        }),
+      ),
+    );
+    expect(host.querySelector('[data-bot-tool="daily-report"]')).not.toBeNull();
+    expect(host.textContent).toContain("Bảng Báo Cáo Điều Hành 60 Giây · Shopee");
+    expect(host.textContent).toContain("Chi Shopee Ads · TACOS");
+
+    const zaloBot = {
+      ...plainBot,
+      id: "bot-zalo",
+      threadId: "thread-zalo",
+      name: "Trợ Lý Báo Cáo & Cảnh Báo Zalo",
+      title: "Gửi Báo Cáo Tối & Cảnh Báo Khẩn Về Zalo",
+      soul: "Tổng hợp từ 4 bot Báo Cáo và bắn tin Zalo.",
+    };
+    flushSync(() =>
+      root.render(
+        createElement(BotWorkspaceHost, {
+          bot: zaloBot,
+          children: createElement("div", { "data-fake-chat": "yes" }, "Zalo Chat"),
+        }),
+      ),
+    );
+    expect(host.querySelector("[data-fake-chat]")).not.toBeNull();
+    expect(host.querySelector('[data-bot-tool="daily-report"]')).toBeNull();
   });
 });

@@ -32,11 +32,34 @@ describe("bot tool view registry", () => {
     expect(warehouseView?.id).toBe("warehouse-management");
     expect(warehouseView?.defaultToTool).toBe(true);
 
+    const reportTikTokView = instantBotToolView({
+      name: "Báo Cáo · TikTok Kangnam",
+      title: "Báo Cáo Chỉ Số Hàng Ngày TikTok Shop Kangnam",
+      soul: "Chuyên viên Báo Cáo",
+    });
+    expect(reportTikTokView?.id).toBe("daily-report");
+    expect(reportTikTokView?.defaultToTool).toBe(true);
+
+    const reportShopeeView = instantBotToolView({
+      name: "Báo Cáo · Shopee Eundan",
+      title: "Báo Cáo Chỉ Số Hàng Ngày Shopee Eundan",
+      soul: "Chuyên viên Báo Cáo Shopee",
+    });
+    expect(reportShopeeView?.id).toBe("daily-report");
+
+    expect(
+      instantBotToolView({
+        name: "Trợ Lý Báo Cáo & Cảnh Báo Zalo",
+        title: "Gửi Báo Cáo Tối & Cảnh Báo Khẩn Về Zalo",
+        soul: "Tổng hợp từ Báo Cáo · TikTok Kangnam để bắn tin Zalo",
+      }),
+    ).toBeNull();
+
     expect(
       instantBotToolView({
         name: "Tổng Vận Hành",
         title: "Điều phối trung tâm",
-        soul: "Quản lý Kho Vận · TikTok Kangnam và Book KOC · TikTok Kangnam",
+        soul: "Quản lý Kho Vận · TikTok Kangnam, Book KOC · TikTok Kangnam và Báo Cáo · TikTok Kangnam",
       }),
     ).toBeNull();
   });
