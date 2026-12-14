@@ -47,6 +47,29 @@ describe("bot tool view registry", () => {
     });
     expect(reportShopeeView?.id).toBe("daily-report");
 
+    const cskhTikTokView = instantBotToolView({
+      name: "CSKH · TikTok Kangnam",
+      title: "CSKH & Tư Vấn Mỹ Phẩm TikTok Shop Kangnam",
+      soul: "Chuyên viên CSKH",
+    });
+    expect(cskhTikTokView?.id).toBe("customer-care");
+    expect(cskhTikTokView?.defaultToTool).toBe(true);
+
+    const cskhShopeeView = instantBotToolView({
+      name: "CSKH · Shopee Eundan",
+      title: "CSKH & Tư Vấn TPBVSK Shopee Eundan",
+      soul: "Chuyên viên CSKH Shopee",
+    });
+    expect(cskhShopeeView?.id).toBe("customer-care");
+
+    expect(
+      instantBotToolView({
+        name: "Đăng Bài & Kiểm Soát Fanpage",
+        title: "Đăng Bài / Reels, Ẩn Comment SĐT Chống Cướp Khách & Kiểm Soát 3 Fanpage",
+        soul: "Phối hợp CSKH Fanpage",
+      }),
+    ).toBeNull();
+
     expect(
       instantBotToolView({
         name: "Trợ Lý Báo Cáo & Cảnh Báo Zalo",

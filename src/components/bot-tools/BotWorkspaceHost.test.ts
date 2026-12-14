@@ -16,7 +16,14 @@ vi.mock("@/components/lazy-screens", async () => {
   const { KocProWorkspace } = await import("./KocProWorkspace");
   const { WarehouseProWorkspace } = await import("./WarehouseProWorkspace");
   const { ReportProWorkspace } = await import("./ReportProWorkspace");
-  return { PricingProWorkspace, KocProWorkspace, WarehouseProWorkspace, ReportProWorkspace };
+  const { CskhProWorkspace } = await import("./CskhProWorkspace");
+  return {
+    PricingProWorkspace,
+    KocProWorkspace,
+    WarehouseProWorkspace,
+    ReportProWorkspace,
+    CskhProWorkspace,
+  };
 });
 
 const { BotWorkspaceHost } = await import("./BotWorkspaceHost");
@@ -321,5 +328,91 @@ describe("BotWorkspaceHost", () => {
     );
     expect(host.querySelector("[data-fake-chat]")).not.toBeNull();
     expect(host.querySelector('[data-bot-tool="daily-report"]')).toBeNull();
+  });
+
+  it("opens CSKH bots directly in CskhProWorkspace while keeping Fanpage bot in ChatView", () => {
+    const cskhCosmeticsBot = {
+      ...plainBot,
+      id: "bot-cskh-tt-kn",
+      threadId: "thread-cskh-tt-kn",
+      name: "CSKH · TikTok Kangnam",
+      title: "CSKH & Tư Vấn Mỹ Phẩm TikTok Shop Kangnam",
+      soul: "Tư vấn da & kiểm duyệt luật mỹ phẩm Kangnam.",
+    };
+
+    flushSync(() =>
+      root.render(
+        createElement(BotWorkspaceHost, {
+          bot: cskhCosmeticsBot,
+          children: createElement("div", { "data-fake-chat": "yes" }, "CSKH Chat"),
+        }),
+      ),
+    );
+
+    expect(host.querySelector('[data-bot-tool="customer-care"]')).not.toBeNull();
+    expect(host.querySelector("[data-fake-chat]")).toBeNull();
+    expect(host.textContent).toContain("Trung Tâm Trực Ca CSKH, Tư Vấn Da & Kiểm Duyệt Luật Mỹ Phẩm");
+
+    const toChat = host.querySelector<HTMLButtonElement>('[data-bot-tool-switch="chat"]')!;
+    flushSync(() => toChat.click());
+    expect(host.querySelector("[data-fake-chat]")).not.toBeNull();
+    expect(host.textContent).toContain("Mở Bảng CSKH");
+
+    const backToTool = host.querySelector<HTMLButtonElement>('[data-bot-tool-switch="tool"]')!;
+    flushSync(() => backToTool.click());
+    expect(host.querySelector('[data-bot-tool="customer-care"]')).not.toBeNull();
+
+    const scanInboxBtn = [...host.querySelectorAll("button")].find((btn) =>
+      btn.textContent?.includes("Giao AI quét hộp thư Chat & Đánh giá trên sàn"),
+    )!;
+    flushSync(() => scanInboxBtn.click());
+    expect(storeMock.dispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "send",
+        botId: cskhCosmeticsBot.id,
+        threadId: cskhCosmeticsBot.threadId,
+        text: expect.stringContaining("cskh-studio.mjs upsert-ticket"),
+      }),
+    );
+
+    const cskhShopeeBot = {
+      ...plainBot,
+      id: "bot-cskh-sp-ed",
+      threadId: "thread-cskh-sp-ed",
+      name: "CSKH · Shopee Eundan",
+      title: "CSKH & Tư Vấn TPBVSK Shopee Eundan",
+      soul: "Tư vấn TPBVSK Vitamin C Eundan trên Shopee.",
+    };
+    flushSync(() =>
+      root.render(
+        createElement(BotWorkspaceHost, {
+          bot: cskhShopeeBot,
+          children: createElement("div", { "data-fake-chat": "yes" }, "Shopee CSKH Chat"),
+        }),
+      ),
+    );
+    expect(host.querySelector('[data-bot-tool="customer-care"]')).not.toBeNull();
+    expect(host.textContent).toContain(
+      "Trung Tâm Trực Ca CSKH, Tư Vấn TPBVSK & Chống Sao Quả Tạ Shopee",
+    );
+
+    const fanpageBot = {
+      ...plainBot,
+      id: "bot-fanpage",
+      threadId: "thread-fanpage",
+      name: "Đăng Bài & Kiểm Soát Fanpage",
+      title: "Đăng Bài / Reels, Ẩn Comment SĐT Chống Cướp Khách & Kiểm Soát 3 Fanpage",
+      soul: "Kiểm soát bình luận Fanpage theo luật First Comment.",
+    };
+    flushSync(() =>
+      root.render(
+        createElement(BotWorkspaceHost, {
+          bot: fanpageBot,
+          children: createElement("div", { "data-fake-chat": "yes" }, "Fanpage Chat"),
+        }),
+      ),
+    );
+    expect(host.querySelector("[data-fake-chat]")).not.toBeNull();
+    expect(host.querySelector('[data-bot-tool="customer-care"]')).toBeNull();
   });
 });
