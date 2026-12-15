@@ -7,12 +7,21 @@ import type {
   OfficePlan,
   OfficePoint2D,
 } from "@/lib/virtual-office";
-import type { OfficeKpiSummary } from "@/lib/virtual-office-kpi";
 import {
   buildKpiWallGroup,
   drawProceduralMonitorScreen,
   type KpiWallRig,
 } from "@/lib/virtual-office-canvas";
+import {
+  buildCoffeeBar,
+  buildDepartmentZone,
+  buildDiscussionLounge,
+  buildOfficeWindows,
+  buildPottedPlant,
+  buildSideWallArt,
+} from "@/lib/virtual-office-decor";
+import type { OfficeKpiSummary } from "@/lib/virtual-office-kpi";
+import { boostOfficeColor, createStudioFloorTexture, getOfficePalette } from "@/lib/virtual-office-theme";
 
 export type LocomotionMode = "seated" | "walking_out" | "conversing" | "walking_home";
 
@@ -41,6 +50,7 @@ export interface AnimatedBotRig {
   heldMug: THREE.Mesh;
   tabletProp: THREE.Group;
   thoughtGroup: THREE.Group;
+  waitingBeacon: THREE.Group;
   codeSparksGroup: THREE.Group;
   lampBulbMat: THREE.MeshStandardMaterial;
   lampShadeMat: THREE.MeshStandardMaterial;
@@ -132,152 +142,6 @@ export function defaultBubbleForAction(desk: OfficeDesk, botNames: Readonly<Reco
   }
 }
 
-function buildPottedPlant(x: number, z: number, scale = 1): THREE.Group {
-  const plant = new THREE.Group();
-  plant.position.set(x, 0, z);
-  plant.scale.setScalar(scale);
-
-  const pot = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.28, 0.21, 0.42, 10),
-    new THREE.MeshStandardMaterial({ color: 0xd97757, roughness: 0.78 }),
-  );
-  pot.position.y = 0.21;
-  pot.castShadow = true;
-  pot.receiveShadow = true;
-  plant.add(pot);
-
-  const soil = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.26, 0.26, 0.05, 10),
-    new THREE.MeshStandardMaterial({ color: 0x3b2f2f, roughness: 0.95 }),
-  );
-  soil.position.y = 0.41;
-  plant.add(soil);
-
-  const foliageMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.65 });
-  const foliageLightMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.6 });
-  const clusters: Array<[number, number, number, number, boolean]> = [
-    [0, 0.68, 0, 0.28, false],
-    [-0.16, 0.84, 0.1, 0.22, true],
-    [0.17, 0.88, -0.08, 0.23, false],
-    [0.02, 1.04, 0.04, 0.2, true],
-  ];
-  for (const [cx, cy, cz, radius, light] of clusters) {
-    const leaf = new THREE.Mesh(new THREE.DodecahedronGeometry(radius, 0), light ? foliageLightMat : foliageMat);
-    leaf.position.set(cx, cy, cz);
-    leaf.castShadow = true;
-    plant.add(leaf);
-  }
-  return plant;
-}
-
-function buildCoffeeBar(x: number, z: number): THREE.Group {
-  const group = new THREE.Group();
-  group.position.set(x, 0, z);
-
-  const cabinet = new THREE.Mesh(
-    new THREE.BoxGeometry(2.1, 0.82, 0.68),
-    new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.65 }),
-  );
-  cabinet.position.y = 0.41;
-  cabinet.castShadow = true;
-  cabinet.receiveShadow = true;
-  group.add(cabinet);
-
-  const counterTop = new THREE.Mesh(
-    new THREE.BoxGeometry(2.18, 0.07, 0.74),
-    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35 }),
-  );
-  counterTop.position.y = 0.855;
-  counterTop.castShadow = true;
-  group.add(counterTop);
-
-  const espresso = new THREE.Mesh(
-    new THREE.BoxGeometry(0.46, 0.44, 0.38),
-    new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.45, roughness: 0.35 }),
-  );
-  espresso.position.set(-0.48, 1.11, -0.04);
-  espresso.castShadow = true;
-  group.add(espresso);
-
-  const waterCoolerBase = new THREE.Mesh(
-    new THREE.BoxGeometry(0.42, 0.86, 0.42),
-    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 }),
-  );
-  waterCoolerBase.position.set(1.48, 0.43, 0);
-  waterCoolerBase.castShadow = true;
-  group.add(waterCoolerBase);
-
-  const waterJug = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.17, 0.17, 0.48, 12),
-    new THREE.MeshStandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.65, roughness: 0.15 }),
-  );
-  waterJug.position.set(1.48, 1.1, 0);
-  group.add(waterJug);
-
-  return group;
-}
-
-function buildDiscussionLounge(x: number, z: number, isNight: boolean): THREE.Group {
-  const group = new THREE.Group();
-  group.position.set(x, 0, z);
-  group.userData.meetingTable = true;
-
-  const rug = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.75, 1.75, 0.024, 32),
-    new THREE.MeshStandardMaterial({
-      color: isNight ? 0x1e293b : 0xe2e8f0,
-      roughness: 0.92,
-    }),
-  );
-  rug.position.y = 0.012;
-  rug.receiveShadow = true;
-  rug.userData.meetingTable = true;
-  group.add(rug);
-
-  const rugTrim = new THREE.Mesh(
-    new THREE.RingGeometry(1.68, 1.76, 36),
-    new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.42, side: THREE.DoubleSide }),
-  );
-  rugTrim.rotation.x = -Math.PI / 2;
-  rugTrim.position.y = 0.026;
-  rugTrim.userData.meetingTable = true;
-  group.add(rugTrim);
-
-  const pedestal = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.11, 0.28, 0.72, 14),
-    new THREE.MeshStandardMaterial({ color: isNight ? 0x0f172a : 0x475569, metalness: 0.5, roughness: 0.4 }),
-  );
-  pedestal.position.y = 0.36;
-  pedestal.castShadow = true;
-  pedestal.userData.meetingTable = true;
-  group.add(pedestal);
-
-  const tabletop = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.76, 0.74, 0.065, 24),
-    new THREE.MeshStandardMaterial({ color: isNight ? 0x334155 : 0xf8fafc, roughness: 0.45 }),
-  );
-  tabletop.position.y = 0.74;
-  tabletop.castShadow = true;
-  tabletop.receiveShadow = true;
-  tabletop.userData.meetingTable = true;
-  group.add(tabletop);
-
-  const holoHub = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.16, 0.19, 0.04, 16),
-    new THREE.MeshStandardMaterial({
-      color: 0x0ea5e9,
-      emissive: new THREE.Color(0x0284c7),
-      emissiveIntensity: 0.65,
-      roughness: 0.25,
-    }),
-  );
-  holoHub.position.y = 0.79;
-  holoHub.userData.meetingTable = true;
-  group.add(holoHub);
-
-  return group;
-}
-
 export function populateOfficeWorldGroup<T extends OfficeBotInput>(opts: {
   scene: THREE.Scene;
   worldGroup: THREE.Group;
@@ -292,6 +156,7 @@ export function populateOfficeWorldGroup<T extends OfficeBotInput>(opts: {
   kpiWall: KpiWallRig;
 } {
   const { scene, worldGroup, plan, kpi, isNight, selectedBotId } = opts;
+  const palette = getOfficePalette(isNight);
   const rigs: AnimatedBotRig[] = [];
   const pickables: THREE.Object3D[] = [];
   const zoneRugs: THREE.Object3D[] = [];
@@ -299,45 +164,47 @@ export function populateOfficeWorldGroup<T extends OfficeBotInput>(opts: {
   const castShadows = !denseMode;
 
   const maxFloorSpan = Math.max(plan.floor.width, plan.floor.depth);
-  const fogDensity = Math.min(0.011, 0.36 / Math.max(32, maxFloorSpan));
-  scene.background = new THREE.Color(isNight ? 0x0b1120 : 0xeef2f7);
-  scene.fog = new THREE.FogExp2(isNight ? 0x0b1120 : 0xeef2f7, fogDensity);
+  const fogDensity = Math.min(0.0068, palette.fogScale / Math.max(34, maxFloorSpan));
+  scene.background = new THREE.Color(palette.background);
+  scene.fog = new THREE.FogExp2(palette.fog, fogDensity);
 
-  const hemi = new THREE.HemisphereLight(
-    isNight ? 0x93c5fd : 0xffffff,
-    isNight ? 0x1e293b : 0xcbd5e1,
-    isNight ? 0.78 : 1.1,
-  );
-  hemi.position.set(0, 18, 0);
+  const hemi = new THREE.HemisphereLight(palette.hemiSky, palette.hemiGround, palette.hemiIntensity);
+  hemi.position.set(0, 20, 0);
   worldGroup.add(hemi);
 
-  const sun = new THREE.DirectionalLight(isNight ? 0xc7d2fe : 0xfffbeb, isNight ? 1.18 : 1.65);
-  sun.position.set(14, 22, 16);
+  const sun = new THREE.DirectionalLight(palette.sunColor, palette.sunIntensity);
+  sun.position.set(14, 24, 16);
   sun.castShadow = castShadows;
   if (castShadows) {
-    const shadowBound = maxFloorSpan * 0.75;
+    const shadowBound = maxFloorSpan * 0.78;
     sun.shadow.camera.left = -shadowBound;
     sun.shadow.camera.right = shadowBound;
     sun.shadow.camera.top = shadowBound;
     sun.shadow.camera.bottom = -shadowBound;
     sun.shadow.camera.near = 2;
-    sun.shadow.camera.far = Math.max(68, shadowBound * 2.6);
-    sun.shadow.mapSize.set(1024, 1024);
-    sun.shadow.bias = -0.0005;
+    sun.shadow.camera.far = Math.max(72, shadowBound * 2.6);
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.bias = -0.00045;
   }
   worldGroup.add(sun);
 
-  const fill = new THREE.DirectionalLight(isNight ? 0x38bdf8 : 0xe0f2fe, isNight ? 0.44 : 0.35);
-  fill.position.set(-14, 10, -10);
+  const fill = new THREE.DirectionalLight(palette.fillColor, palette.fillIntensity);
+  fill.position.set(-14, 12, -10);
   worldGroup.add(fill);
 
+  const rim = new THREE.DirectionalLight(palette.rimColor, palette.rimIntensity);
+  rim.position.set(-10, 8, 16);
+  worldGroup.add(rim);
+
   const { floor, meetingTable } = plan;
+  const floorTex = createStudioFloorTexture(palette, floor.width, floor.depth);
   const slab = new THREE.Mesh(
     new THREE.BoxGeometry(floor.width, 0.46, floor.depth),
     new THREE.MeshStandardMaterial({
-      color: isNight ? 0x1e293b : 0xf8fafc,
-      roughness: 0.82,
-      metalness: 0.04,
+      color: palette.floorTint,
+      map: floorTex ?? undefined,
+      roughness: 0.78,
+      metalness: 0.02,
     }),
   );
   slab.position.set(floor.centerX, -0.23, floor.centerZ);
@@ -345,199 +212,184 @@ export function populateOfficeWorldGroup<T extends OfficeBotInput>(opts: {
   worldGroup.add(slab);
 
   const slabTrim = new THREE.Mesh(
-    new THREE.BoxGeometry(floor.width + 0.16, 0.14, floor.depth + 0.16),
-    new THREE.MeshStandardMaterial({
-      color: isNight ? 0x0f172a : 0xcbd5e1,
-      roughness: 0.7,
-    }),
+    new THREE.BoxGeometry(floor.width + 0.22, 0.16, floor.depth + 0.22),
+    new THREE.MeshStandardMaterial({ color: palette.slabEdge, roughness: 0.62 }),
   );
   slabTrim.position.set(floor.centerX, -0.4, floor.centerZ);
   worldGroup.add(slabTrim);
 
-  const grid = new THREE.GridHelper(
-    Math.max(floor.width, floor.depth),
-    Math.round(Math.max(floor.width, floor.depth)),
-    isNight ? 0x334155 : 0xcbd5e1,
-    isNight ? 0x243044 : 0xe2e8f0,
+  const slabAccent = new THREE.Mesh(
+    new THREE.BoxGeometry(floor.width + 0.24, 0.045, floor.depth + 0.24),
+    new THREE.MeshBasicMaterial({ color: palette.slabAccent, transparent: true, opacity: isNight ? 0.55 : 0.48 }),
   );
-  grid.position.set(floor.centerX, 0.004, floor.centerZ);
-  grid.scale.set(
-    floor.width / Math.max(floor.width, floor.depth),
-    1,
-    floor.depth / Math.max(floor.width, floor.depth),
-  );
-  worldGroup.add(grid);
+  slabAccent.position.set(floor.centerX, -0.29, floor.centerZ);
+  worldGroup.add(slabAccent);
 
-  const wallHeight = 3.15;
+  const wallHeight = 3.2;
   const wallThickness = 0.22;
   const wallMat = new THREE.MeshStandardMaterial({
-    color: isNight ? 0x172033 : 0xe2e8f0,
-    roughness: 0.85,
+    color: palette.wallMain,
+    emissive: new THREE.Color(palette.wallEmissive),
+    emissiveIntensity: palette.wallEmissiveIntensity,
+    roughness: 0.78,
   });
+  const wallCrownMat = new THREE.MeshStandardMaterial({ color: palette.wallTrimTop, roughness: 0.44 });
+  const baseboardMat = new THREE.MeshStandardMaterial({ color: palette.wallBaseboard, roughness: 0.58 });
 
-  const backWall = new THREE.Mesh(
-    new THREE.BoxGeometry(floor.width, wallHeight, wallThickness),
-    wallMat,
-  );
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(floor.width, wallHeight, wallThickness), wallMat);
   backWall.position.set(floor.centerX, wallHeight / 2, floor.minZ + wallThickness / 2);
   backWall.receiveShadow = true;
-  backWall.castShadow = true;
+  backWall.castShadow = castShadows;
   worldGroup.add(backWall);
 
-  const sideWall = new THREE.Mesh(
-    new THREE.BoxGeometry(wallThickness, wallHeight, floor.depth),
-    wallMat,
-  );
+  const backCrown = new THREE.Mesh(new THREE.BoxGeometry(floor.width + 0.08, 0.11, wallThickness + 0.08), wallCrownMat);
+  backCrown.position.set(floor.centerX, wallHeight + 0.04, floor.minZ + wallThickness / 2);
+  worldGroup.add(backCrown);
+
+  const backBaseboard = new THREE.Mesh(new THREE.BoxGeometry(floor.width, 0.16, 0.05), baseboardMat);
+  backBaseboard.position.set(floor.centerX, 0.08, floor.minZ + wallThickness + 0.02);
+  worldGroup.add(backBaseboard);
+
+  const sideWall = new THREE.Mesh(new THREE.BoxGeometry(wallThickness, wallHeight, floor.depth), wallMat);
   sideWall.position.set(floor.minX + wallThickness / 2, wallHeight / 2, floor.centerZ);
   sideWall.receiveShadow = true;
-  sideWall.castShadow = true;
+  sideWall.castShadow = castShadows;
   worldGroup.add(sideWall);
 
-  const kpiBoardWidth = Math.min(5.6, Math.max(4.1, floor.width - 5.6));
+  const sideCrown = new THREE.Mesh(new THREE.BoxGeometry(wallThickness + 0.08, 0.11, floor.depth + 0.08), wallCrownMat);
+  sideCrown.position.set(floor.minX + wallThickness / 2, wallHeight + 0.04, floor.centerZ);
+  worldGroup.add(sideCrown);
+
+  const sideBaseboard = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.16, floor.depth), baseboardMat);
+  sideBaseboard.position.set(floor.minX + wallThickness + 0.02, 0.08, floor.centerZ);
+  worldGroup.add(sideBaseboard);
+
+  const kpiBoardWidth = Math.min(5.8, Math.max(4.2, floor.width - 5.4));
   const kpiBuilt = buildKpiWallGroup(
     floor.centerX,
     floor.minZ + wallThickness + 0.04,
     kpiBoardWidth,
     kpi,
+    isNight,
   );
   worldGroup.add(kpiBuilt.group);
   pickables.push(kpiBuilt.group);
 
-  const windowCount = Math.max(2, Math.floor((floor.width - 3) / 3.4));
-  const windowGlassMat = new THREE.MeshBasicMaterial({
-    color: isNight ? 0x1e3a8a : 0xbae6fd,
-    transparent: true,
-    opacity: isNight ? 0.68 : 0.82,
-  });
-  for (let idx = 0; idx < windowCount; idx++) {
-    const wx = floor.centerX + (idx - (windowCount - 1) / 2) * 3.35;
-    if (Math.abs(wx - floor.centerX) < kpiBoardWidth * 0.5 + 1.25) continue;
-    const pane = new THREE.Mesh(new THREE.PlaneGeometry(2.05, 1.45), windowGlassMat);
-    pane.position.set(wx, 1.62, floor.minZ + wallThickness + 0.02);
-    worldGroup.add(pane);
-  }
+  buildOfficeWindows({ worldGroup, floor, wallThickness, kpiBoardWidth, palette, isNight });
+  buildSideWallArt({ worldGroup, floor, wallThickness, palette });
 
-  worldGroup.add(buildCoffeeBar(floor.maxX - 2.35, floor.minZ + 0.72));
+  worldGroup.add(buildCoffeeBar(floor.maxX - 2.35, floor.minZ + 0.72, palette));
   if (plan.desks.length > 0) {
-    const loungeGroup = buildDiscussionLounge(meetingTable.x, meetingTable.z, isNight);
+    const loungeGroup = buildDiscussionLounge(meetingTable.x, meetingTable.z, palette, castShadows);
     worldGroup.add(loungeGroup);
     if (plan.desks.length >= 2) {
       pickables.push(loungeGroup);
     }
   }
-  worldGroup.add(buildPottedPlant(floor.minX + 0.85, floor.minZ + 0.85, 1.1));
-  worldGroup.add(buildPottedPlant(floor.maxX - 0.75, floor.maxZ - 0.75, 1.05));
-  worldGroup.add(buildPottedPlant(floor.minX + 0.85, floor.maxZ - 0.8, 0.95));
+  worldGroup.add(buildPottedPlant(floor.minX + 0.85, floor.minZ + 0.85, palette, 1.16, false));
+  worldGroup.add(buildPottedPlant(floor.maxX - 0.75, floor.maxZ - 0.75, palette, 1.1, true));
+  worldGroup.add(buildPottedPlant(floor.minX + 0.85, floor.maxZ - 0.8, palette, 1.04, true));
+  worldGroup.add(buildPottedPlant(floor.maxX - 0.75, floor.centerZ, palette, 0.96, false));
 
   for (const zone of plan.zones) {
-    const zoneColor = new THREE.Color(zone.accentHex);
-    const rug = new THREE.Mesh(
-      new THREE.BoxGeometry(zone.width, 0.028, zone.depth),
-      new THREE.MeshStandardMaterial({
-        color: zoneColor.clone().lerp(new THREE.Color(isNight ? 0x1e293b : 0xf1f5f9), isNight ? 0.82 : 0.86),
-        roughness: 0.92,
-      }),
-    );
-    rug.position.set(zone.x, 0.014, zone.z);
-    rug.receiveShadow = true;
-    rug.userData.zoneKey = zone.key;
-    rug.userData.zoneName = zone.name;
-    worldGroup.add(rug);
-    zoneRugs.push(rug);
-
-    const strip = new THREE.Mesh(
-      new THREE.BoxGeometry(zone.width, 0.036, 0.1),
-      new THREE.MeshBasicMaterial({ color: zoneColor, transparent: true, opacity: 0.8 }),
-    );
-    strip.position.set(zone.x, 0.02, zone.z + zone.depth / 2 - 0.05);
-    worldGroup.add(strip);
-
-    const glassDivider = new THREE.Mesh(
-      new THREE.BoxGeometry(zone.width - 0.6, 1.05, 0.05),
-      new THREE.MeshStandardMaterial({
-        color: isNight ? 0x64748b : 0xcbd5e1,
-        transparent: true,
-        opacity: 0.24,
-        roughness: 0.2,
-        metalness: 0.1,
-      }),
-    );
-    glassDivider.position.set(zone.x, 0.54, zone.z - zone.depth / 2 + 0.06);
-    worldGroup.add(glassDivider);
+    buildDepartmentZone({ zone, palette, isNight, worldGroup, zoneRugs });
   }
 
   const sharedGeo = {
     tabletop: new THREE.BoxGeometry(1.78, 0.075, 0.88),
+    chiefTrim: new THREE.BoxGeometry(1.8, 0.032, 0.04),
+    nameplate: new THREE.BoxGeometry(0.56, 0.045, 0.035),
     leg: new THREE.BoxGeometry(0.06, 0.72, 0.06),
     deskMat: new THREE.BoxGeometry(0.92, 0.012, 0.42),
     keyboard: new THREE.BoxGeometry(0.44, 0.022, 0.16),
     mouse: new THREE.BoxGeometry(0.075, 0.022, 0.11),
     mug: new THREE.CylinderGeometry(0.052, 0.046, 0.11, 8),
     heldMug: new THREE.CylinderGeometry(0.046, 0.042, 0.1, 8),
-    spark: new THREE.OctahedronGeometry(0.036, 0),
+    spark: new THREE.OctahedronGeometry(0.038, 0),
     standNeck: new THREE.BoxGeometry(0.08, 0.28, 0.06),
-    bezel: new THREE.BoxGeometry(1.02, 0.62, 0.05),
-    screenPlane: new THREE.PlaneGeometry(0.95, 0.55),
+    bezel: new THREE.BoxGeometry(1.04, 0.64, 0.05),
+    screenPlane: new THREE.PlaneGeometry(0.96, 0.56),
     lampBase: new THREE.CylinderGeometry(0.08, 0.09, 0.03, 8),
     lampStem: new THREE.CylinderGeometry(0.018, 0.018, 0.34, 6),
     lampShade: new THREE.ConeGeometry(0.11, 0.13, 8),
     lampBulb: new THREE.SphereGeometry(0.042, 8, 8),
     chairPedestal: new THREE.CylinderGeometry(0.04, 0.04, 0.4, 6),
     chairBase: new THREE.CylinderGeometry(0.25, 0.25, 0.035, 8),
-    chairSeat: new THREE.BoxGeometry(0.48, 0.07, 0.46),
-    chairBack: new THREE.BoxGeometry(0.44, 0.36, 0.06),
-    dragHit: new THREE.CylinderGeometry(0.27, 0.27, 1.12, 8),
+    chairSeat: new THREE.BoxGeometry(0.48, 0.075, 0.46),
+    chairSeatCushion: new THREE.BoxGeometry(0.42, 0.032, 0.39),
+    chairBack: new THREE.BoxGeometry(0.44, 0.36, 0.065),
+    chairAccent: new THREE.BoxGeometry(0.36, 0.24, 0.025),
+    dragHit: new THREE.CylinderGeometry(0.29, 0.29, 1.15, 8),
     legLimb: new THREE.CapsuleGeometry(0.055, 0.16, 4, denseMode ? 6 : 10),
     shoe: new THREE.BoxGeometry(0.11, 0.065, 0.16),
     torso: new THREE.CapsuleGeometry(0.19, 0.22, denseMode ? 5 : 8, denseMode ? 8 : 14),
     head: new THREE.SphereGeometry(0.215, denseMode ? 10 : 16, denseMode ? 8 : 14),
+    visorRim: new THREE.BoxGeometry(0.31, 0.165, 0.07),
     visor: new THREE.BoxGeometry(0.28, 0.14, 0.08),
-    eye: new THREE.BoxGeometry(0.052, 0.058, 0.02),
-    crown: new THREE.CylinderGeometry(0.115, 0.1, 0.09, 6),
+    eye: new THREE.BoxGeometry(0.054, 0.062, 0.022),
+    crown: new THREE.CylinderGeometry(0.115, 0.1, 0.095, 6),
     earCup: new THREE.CylinderGeometry(0.065, 0.065, 0.045, 8),
-    orb: new THREE.SphereGeometry(0.036, 8, 8),
+    orb: new THREE.SphereGeometry(0.038, 8, 8),
+    beaconDiamond: new THREE.OctahedronGeometry(0.11, 0),
+    beaconRing: new THREE.TorusGeometry(0.16, 0.022, 8, 20),
     armLimb: new THREE.CapsuleGeometry(0.055, 0.2, 4, denseMode ? 6 : 10),
     tabletBody: new THREE.BoxGeometry(0.24, 0.31, 0.022),
     tabletScreen: new THREE.PlaneGeometry(0.2, 0.27),
-    statusRing: new THREE.RingGeometry(0.36, 0.46, denseMode ? 18 : 28),
-    selectionRing: new THREE.RingGeometry(0.62, 0.74, denseMode ? 22 : 36),
+    statusRing: new THREE.RingGeometry(0.38, 0.5, denseMode ? 18 : 28),
+    selectionRing: new THREE.RingGeometry(0.64, 0.78, denseMode ? 22 : 36),
   };
 
   const lampColor = 0xfde68a;
   const sharedMat = {
-    chiefWood: new THREE.MeshStandardMaterial({ color: isNight ? 0x78553a : 0xb4845c, roughness: 0.58 }),
-    memberWood: new THREE.MeshStandardMaterial({ color: isNight ? 0x475569 : 0xd6d3d1, roughness: 0.58 }),
-    leg: new THREE.MeshStandardMaterial({ color: isNight ? 0x0f172a : 0x334155, metalness: 0.5, roughness: 0.45 }),
-    deskPad: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 }),
-    keyboard: new THREE.MeshStandardMaterial({ color: isNight ? 0xe2e8f0 : 0x334155, roughness: 0.5 }),
-    mouse: new THREE.MeshStandardMaterial({ color: isNight ? 0xe2e8f0 : 0x475569, roughness: 0.45 }),
-    bezel: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.3 }),
-    chair: new THREE.MeshStandardMaterial({ color: isNight ? 0x1e293b : 0x334155, roughness: 0.72 }),
+    chiefWood: new THREE.MeshStandardMaterial({ color: palette.chiefWood, roughness: 0.48 }),
+    chiefTrim: new THREE.MeshStandardMaterial({
+      color: palette.chiefTrim,
+      emissive: new THREE.Color(0xd97706),
+      emissiveIntensity: 0.18,
+      roughness: 0.3,
+      metalness: 0.4,
+    }),
+    memberWood: new THREE.MeshStandardMaterial({ color: palette.memberWood, roughness: 0.52 }),
+    leg: new THREE.MeshStandardMaterial({ color: palette.deskLeg, metalness: 0.35, roughness: 0.4 }),
+    deskPad: new THREE.MeshStandardMaterial({ color: palette.deskPad, roughness: 0.85 }),
+    keyboard: new THREE.MeshStandardMaterial({ color: palette.keyboard, roughness: 0.42 }),
+    mouse: new THREE.MeshStandardMaterial({ color: palette.mouse, roughness: 0.4 }),
+    bezel: new THREE.MeshStandardMaterial({ color: palette.monitorBezel, roughness: 0.35, metalness: 0.2 }),
+    chair: new THREE.MeshStandardMaterial({ color: palette.chairShell, roughness: 0.6 }),
+    chairMetal: new THREE.MeshStandardMaterial({ color: palette.chairMetal, metalness: 0.35, roughness: 0.4 }),
     dragHit: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
-    shoe: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.55 }),
-    visor: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.2, metalness: 0.3 }),
+    shoe: new THREE.MeshStandardMaterial({ color: palette.shoe, roughness: 0.5 }),
+    visorRim: new THREE.MeshStandardMaterial({ color: palette.visorRim, roughness: 0.35 }),
+    visor: new THREE.MeshStandardMaterial({ color: palette.visor, roughness: 0.18, metalness: 0.22 }),
     crown: new THREE.MeshStandardMaterial({
       color: 0xfbbf24,
       emissive: new THREE.Color(0xd97706),
-      emissiveIntensity: 0.25,
-      metalness: 0.65,
-      roughness: 0.28,
+      emissiveIntensity: 0.28,
+      metalness: 0.6,
+      roughness: 0.26,
     }),
-    earCup: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4 }),
-    thought: new THREE.MeshBasicMaterial({ color: 0xfbbf24 }),
-    tabletBody: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35 }),
+    earCup: new THREE.MeshStandardMaterial({ color: palette.earCup, roughness: 0.4 }),
+    thought: new THREE.MeshBasicMaterial({ color: 0xf59e0b }),
+    waitingBeacon: new THREE.MeshStandardMaterial({
+      color: 0xf59e0b,
+      emissive: new THREE.Color(0xf59e0b),
+      emissiveIntensity: 0.72,
+      roughness: 0.2,
+    }),
+    waitingHalo: new THREE.MeshBasicMaterial({ color: 0xfbbf24 }),
+    tabletBody: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.35 }),
     tabletScreen: new THREE.MeshBasicMaterial({ color: 0xbae6fd }),
-    selectionRing: new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85, side: THREE.DoubleSide }),
+    selectionRing: new THREE.MeshBasicMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.92, side: THREE.DoubleSide }),
     inertLampShade: new THREE.MeshStandardMaterial({
-      color: isNight ? 0x334155 : 0x475569,
+      color: isNight ? 0x475569 : 0xf1f5f9,
       emissive: new THREE.Color(lampColor),
-      emissiveIntensity: 0.14,
-      roughness: 0.5,
+      emissiveIntensity: 0.18,
+      roughness: 0.42,
     }),
     inertLampBulb: new THREE.MeshStandardMaterial({
       color: lampColor,
       emissive: new THREE.Color(lampColor),
-      emissiveIntensity: 0.65,
+      emissiveIntensity: 0.75,
     }),
   };
 
@@ -547,10 +399,13 @@ export function populateOfficeWorldGroup<T extends OfficeBotInput>(opts: {
     const key = `${hex}:${metal ? 1 : 0}`;
     let mat = botMatByKey.get(key);
     if (!mat) {
+      const vivid = metal ? new THREE.Color(hex) : boostOfficeColor(hex, isNight);
       mat = new THREE.MeshStandardMaterial({
-        color: new THREE.Color(hex),
-        roughness: 0.36,
-        metalness: metal ? 0.55 : 0.08,
+        color: vivid,
+        emissive: vivid,
+        emissiveIntensity: metal ? 0.04 : isNight ? 0.1 : 0.08,
+        roughness: 0.26,
+        metalness: metal ? 0.45 : 0.05,
       });
       botMatByKey.set(key, mat);
     }
@@ -571,6 +426,8 @@ export function populateOfficeWorldGroup<T extends OfficeBotInput>(opts: {
     station.userData.botId = desk.bot.id;
     worldGroup.add(station);
 
+    const botMat = getBotMat(desk.bodyHex, desk.bot.color);
+
     const tabletop = new THREE.Mesh(
       sharedGeo.tabletop,
       desk.role === "chief" ? sharedMat.chiefWood : sharedMat.memberWood,
@@ -582,6 +439,16 @@ export function populateOfficeWorldGroup<T extends OfficeBotInput>(opts: {
     station.add(tabletop);
     pickables.push(tabletop);
 
+    if (desk.role === "chief") {
+      const chiefTrim = new THREE.Mesh(sharedGeo.chiefTrim, sharedMat.chiefTrim);
+      chiefTrim.position.set(0, 0.74, 0.44);
+      station.add(chiefTrim);
+    }
+
+    const nameplate = new THREE.Mesh(sharedGeo.nameplate, botMat);
+    nameplate.position.set(0, 0.74, -0.445);
+    station.add(nameplate);
+
     for (const [lx, lz] of legOffsets) {
       const leg = new THREE.Mesh(sharedGeo.leg, sharedMat.leg);
       leg.position.set(lx, 0.36, lz);
@@ -592,7 +459,6 @@ export function populateOfficeWorldGroup<T extends OfficeBotInput>(opts: {
     keyboard.position.set(-0.08, 0.798, 0.15);
     station.add(keyboard);
 
-    const botMat = getBotMat(desk.bodyHex, desk.bot.color);
     const deskMug = new THREE.Mesh(sharedGeo.mug, botMat);
     deskMug.position.set(-0.62, 0.83, 0.16);
     if (!denseMode) {
@@ -623,7 +489,7 @@ export function populateOfficeWorldGroup<T extends OfficeBotInput>(opts: {
     station.add(standNeck);
 
     const monitorGroup = new THREE.Group();
-    monitorGroup.position.set(0.04, 1.11, -0.22);
+    monitorGroup.position.set(0.04, 1.12, -0.22);
     monitorGroup.rotation.x = -0.09;
     station.add(monitorGroup);
 
@@ -636,7 +502,7 @@ export function populateOfficeWorldGroup<T extends OfficeBotInput>(opts: {
     const screenCanvas = document.createElement("canvas");
     screenCanvas.width = denseMode ? 160 : 256;
     screenCanvas.height = denseMode ? 96 : 154;
-    drawProceduralMonitorScreen(screenCanvas, desk.bodyHex, desk.screenState, desk.workAction, 0);
+    drawProceduralMonitorScreen(screenCanvas, desk.bodyHex, desk.screenState, desk.workAction, 0, isNight);
 
     const screenTexture = new THREE.CanvasTexture(screenCanvas);
     screenTexture.colorSpace = THREE.SRGBColorSpace;
@@ -660,10 +526,10 @@ export function populateOfficeWorldGroup<T extends OfficeBotInput>(opts: {
       lampStem.position.set(0.66, 0.96, -0.18);
       station.add(lampStem);
       lampShadeMat = new THREE.MeshStandardMaterial({
-        color: isNight ? 0x334155 : 0x475569,
+        color: isNight ? 0x475569 : 0xf8fafc,
         emissive: new THREE.Color(lampColor),
-        emissiveIntensity: 0.14,
-        roughness: 0.5,
+        emissiveIntensity: 0.16,
+        roughness: 0.45,
       });
       const lampShade = new THREE.Mesh(sharedGeo.lampShade, lampShadeMat);
       lampShade.position.set(0.61, 1.12, -0.14);
@@ -673,7 +539,7 @@ export function populateOfficeWorldGroup<T extends OfficeBotInput>(opts: {
       lampBulbMat = new THREE.MeshStandardMaterial({
         color: lampColor,
         emissive: new THREE.Color(lampColor),
-        emissiveIntensity: 0.65,
+        emissiveIntensity: 0.72,
       });
       const lampBulb = new THREE.Mesh(sharedGeo.lampBulb, lampBulbMat);
       lampBulb.position.set(0.59, 1.06, -0.14);
@@ -684,10 +550,10 @@ export function populateOfficeWorldGroup<T extends OfficeBotInput>(opts: {
     chairGroup.position.set(-0.08, 0, 0.56);
     station.add(chairGroup);
 
-    const chairPedestal = new THREE.Mesh(sharedGeo.chairPedestal, sharedMat.leg);
+    const chairPedestal = new THREE.Mesh(sharedGeo.chairPedestal, sharedMat.chairMetal);
     chairPedestal.position.y = 0.2;
     chairGroup.add(chairPedestal);
-    const chairBase = new THREE.Mesh(sharedGeo.chairBase, sharedMat.leg);
+    const chairBase = new THREE.Mesh(sharedGeo.chairBase, sharedMat.chairMetal);
     chairBase.position.y = 0.02;
     chairGroup.add(chairBase);
     const chairSeat = new THREE.Mesh(sharedGeo.chairSeat, sharedMat.chair);
@@ -696,6 +562,14 @@ export function populateOfficeWorldGroup<T extends OfficeBotInput>(opts: {
     const chairBack = new THREE.Mesh(sharedGeo.chairBack, sharedMat.chair);
     chairBack.position.set(0, 0.62, 0.21);
     chairGroup.add(chairBack);
+    if (!denseMode) {
+      const chairSeatCushion = new THREE.Mesh(sharedGeo.chairSeatCushion, botMat);
+      chairSeatCushion.position.set(0, 0.465, 0);
+      chairGroup.add(chairSeatCushion);
+      const chairAccent = new THREE.Mesh(sharedGeo.chairAccent, botMat);
+      chairAccent.position.set(0, 0.63, 0.175);
+      chairGroup.add(chairAccent);
+    }
 
     const seatWorld = localToWorldPoint(desk.x, desk.z, desk.rotationY, -0.08, 0.53);
     const seatRotY = desk.rotationY + Math.PI;
@@ -746,21 +620,27 @@ export function populateOfficeWorldGroup<T extends OfficeBotInput>(opts: {
     head.castShadow = castShadows;
     headGroup.add(head);
 
+    if (!denseMode) {
+      const visorRim = new THREE.Mesh(sharedGeo.visorRim, sharedMat.visorRim);
+      visorRim.position.set(0, 0.01, 0.168);
+      headGroup.add(visorRim);
+    }
+
     const visor = new THREE.Mesh(sharedGeo.visor, sharedMat.visor);
-    visor.position.set(0, 0.01, 0.175);
+    visor.position.set(0, 0.01, 0.176);
     headGroup.add(visor);
 
     const eyeMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
     const leftEye = new THREE.Mesh(sharedGeo.eye, eyeMat);
-    leftEye.position.set(-0.062, 0.012, 0.218);
+    leftEye.position.set(-0.062, 0.012, 0.22);
     headGroup.add(leftEye);
     const rightEye = new THREE.Mesh(sharedGeo.eye, eyeMat);
-    rightEye.position.set(0.062, 0.012, 0.218);
+    rightEye.position.set(0.062, 0.012, 0.22);
     headGroup.add(rightEye);
 
     if (desk.role === "chief") {
       const crownBand = new THREE.Mesh(sharedGeo.crown, sharedMat.crown);
-      crownBand.position.y = 0.235;
+      crownBand.position.y = 0.24;
       headGroup.add(crownBand);
     } else if (!denseMode) {
       const leftEar = new THREE.Mesh(sharedGeo.earCup, sharedMat.earCup);
@@ -785,6 +665,15 @@ export function populateOfficeWorldGroup<T extends OfficeBotInput>(opts: {
       }
       bodyGroup.add(thoughtGroup);
     }
+
+    const waitingBeacon = new THREE.Group();
+    waitingBeacon.position.set(0, 1.02, 0);
+    waitingBeacon.visible = desk.workAction === "waiting";
+    const diamond = new THREE.Mesh(sharedGeo.beaconDiamond, sharedMat.waitingBeacon);
+    const halo = new THREE.Mesh(sharedGeo.beaconRing, sharedMat.waitingHalo);
+    halo.rotation.x = Math.PI / 2;
+    waitingBeacon.add(diamond, halo);
+    bodyGroup.add(waitingBeacon);
 
     const buildArm = (side: -1 | 1) => {
       const pivot = new THREE.Group();
@@ -821,18 +710,18 @@ export function populateOfficeWorldGroup<T extends OfficeBotInput>(opts: {
     const statusRingMat = new THREE.MeshBasicMaterial({
       color: 0x10b981,
       transparent: true,
-      opacity: 0.4,
+      opacity: 0.6,
       side: THREE.DoubleSide,
     });
     const statusRing = new THREE.Mesh(sharedGeo.statusRing, statusRingMat);
     statusRing.rotation.x = -Math.PI / 2;
-    statusRing.position.set(seatWorld.x, 0.032, seatWorld.z);
+    statusRing.position.set(seatWorld.x, 0.036, seatWorld.z);
     statusRing.visible = false;
     worldGroup.add(statusRing);
 
     const selectionRing = new THREE.Mesh(sharedGeo.selectionRing, sharedMat.selectionRing);
     selectionRing.rotation.x = -Math.PI / 2;
-    selectionRing.position.set(seatWorld.x, 0.034, seatWorld.z);
+    selectionRing.position.set(seatWorld.x, 0.04, seatWorld.z);
     selectionRing.visible = selectedBotId === desk.bot.id;
     worldGroup.add(selectionRing);
 
@@ -861,6 +750,7 @@ export function populateOfficeWorldGroup<T extends OfficeBotInput>(opts: {
       heldMug,
       tabletProp,
       thoughtGroup,
+      waitingBeacon,
       codeSparksGroup,
       lampBulbMat,
       lampShadeMat,
@@ -869,7 +759,7 @@ export function populateOfficeWorldGroup<T extends OfficeBotInput>(opts: {
       selectionRing,
       screenCanvas,
       screenTexture,
-      lastScreenKey: `${desk.screenState}:${desk.workAction}`,
+      lastScreenKey: `${desk.screenState}:${desk.workAction}:${isNight ? 1 : 0}`,
       idleSettled: false,
       phaseOffset: deskIndex * 1.93,
       mode: "seated",
@@ -906,16 +796,16 @@ export function rebuildDynamicConnectionsGroup<T extends OfficeBotInput>(
   const convRings: AnimatedConversationRing[] = [];
 
   plan.conversations.forEach((conv, idx) => {
-    const radius = conv.kind === "lounge-meeting" ? 1.55 : 0.78;
+    const radius = conv.kind === "lounge-meeting" ? 1.6 : 0.82;
     const ringMat = new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
+      color: 0x0ea5e9,
       transparent: true,
-      opacity: 0.34,
+      opacity: 0.54,
       side: THREE.DoubleSide,
     });
-    const ring = new THREE.Mesh(new THREE.RingGeometry(radius - 0.1, radius, 36), ringMat);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(radius - 0.11, radius, 36), ringMat);
     ring.rotation.x = -Math.PI / 2;
-    ring.position.set(conv.center.x, 0.028, conv.center.z);
+    ring.position.set(conv.center.x, 0.032, conv.center.z);
     dynamicGroup.add(ring);
     convRings.push({ ring, mat: ringMat, phase: idx * 1.2 });
   });
@@ -934,14 +824,14 @@ export function rebuildDynamicConnectionsGroup<T extends OfficeBotInput>(
     const lineMat = new THREE.LineBasicMaterial({
       color: lineColor,
       transparent: true,
-      opacity: handoff.state === "connected" ? 0.26 : 0.72,
+      opacity: handoff.state === "connected" ? 0.34 : 0.85,
     });
     dynamicGroup.add(new THREE.Line(lineGeo, lineMat));
 
     if (handoff.state === "running" || handoff.state === "queued") {
       const packetMat = new THREE.MeshBasicMaterial({ color: lineColor });
       for (let copy = 0; copy < 2; copy++) {
-        const orb = new THREE.Mesh(new THREE.SphereGeometry(0.072, 10, 10), packetMat);
+        const orb = new THREE.Mesh(new THREE.SphereGeometry(0.082, 10, 10), packetMat);
         dynamicGroup.add(orb);
         packets.push({
           curve,

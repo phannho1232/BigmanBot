@@ -63,8 +63,9 @@ export function stepOfficeRigsAndConnections<T extends OfficeBotInput>(opts: {
   dt: number;
   elapsed: number;
   redrawScreens: boolean;
+  isNight?: boolean;
 }) {
-  const { rigs, packets, convRings, plan, selectedBotId, dt, elapsed, redrawScreens } = opts;
+  const { rigs, packets, convRings, plan, selectedBotId, dt, elapsed, redrawScreens, isNight = false } = opts;
   const denseMode = rigs.length > 16;
   const deskByBotId = new Map(plan.desks.map((item) => [item.bot.id, item]));
   let obstacles: Array<{ x: number; z: number; radius: number; ownerBotId?: string }> | null = null;
@@ -120,7 +121,7 @@ export function stepOfficeRigsAndConnections<T extends OfficeBotInput>(opts: {
       rig.mode = "walking_home";
     }
 
-    const screenKey = `${desk.screenState}:${desk.workAction}`;
+    const screenKey = `${desk.screenState}:${desk.workAction}:${isNight ? 1 : 0}`;
     if (
       denseMode
       && !selected
@@ -131,7 +132,7 @@ export function stepOfficeRigsAndConnections<T extends OfficeBotInput>(opts: {
     ) {
       if (rig.lastScreenKey !== screenKey) {
         rig.lastScreenKey = screenKey;
-        drawProceduralMonitorScreen(rig.screenCanvas, desk.bodyHex, desk.screenState, desk.workAction, elapsed);
+        drawProceduralMonitorScreen(rig.screenCanvas, desk.bodyHex, desk.screenState, desk.workAction, elapsed, isNight);
         rig.screenTexture.needsUpdate = true;
       }
       continue;
@@ -212,6 +213,7 @@ export function stepOfficeRigsAndConnections<T extends OfficeBotInput>(opts: {
     rig.heldMug.visible = false;
     rig.deskMug.visible = true;
     rig.thoughtGroup.visible = false;
+    rig.waitingBeacon.visible = false;
     rig.codeSparksGroup.visible = false;
 
     if (isMoving) {
@@ -274,8 +276,8 @@ export function stepOfficeRigsAndConnections<T extends OfficeBotInput>(opts: {
       rig.eyeMat.color.setHex(0x34d399);
       rig.statusRing.visible = true;
       rig.statusRing.position.set(rig.currentX, 0.03, rig.currentZ);
-      rig.statusRingMat.color.setHex(0x38bdf8);
-      rig.statusRingMat.opacity = 0.34 + Math.sin(tLocal * 4) * 0.12;
+      rig.statusRingMat.color.setHex(0x0ea5e9);
+      rig.statusRingMat.opacity = 0.56 + Math.sin(tLocal * 4) * 0.14;
       rig.lampBulbMat.emissiveIntensity = 0.85;
     } else {
       rig.currentY = 0.28 + rig.seatBlend * 0.16;
@@ -313,7 +315,7 @@ export function stepOfficeRigsAndConnections<T extends OfficeBotInput>(opts: {
         rig.eyeMat.color.setHex(0x38bdf8);
         rig.statusRing.visible = true;
         rig.statusRingMat.color.setHex(0x10b981);
-        rig.statusRingMat.opacity = 0.36 + Math.sin(tLocal * 4.5) * 0.14;
+        rig.statusRingMat.opacity = 0.58 + Math.sin(tLocal * 4.5) * 0.16;
         rig.lampBulbMat.emissiveIntensity = 1.55 + Math.sin(tLocal * 6) * 0.25;
         rig.lampShadeMat.emissive.setHex(0x10b981);
       } else if (action === "terminal") {
@@ -338,7 +340,7 @@ export function stepOfficeRigsAndConnections<T extends OfficeBotInput>(opts: {
         rig.eyeMat.color.setHex(0x4ade80);
         rig.statusRing.visible = true;
         rig.statusRingMat.color.setHex(0x10b981);
-        rig.statusRingMat.opacity = 0.38 + Math.sin(tLocal * 5.2) * 0.14;
+        rig.statusRingMat.opacity = 0.6 + Math.sin(tLocal * 5.2) * 0.16;
         rig.lampBulbMat.emissiveIntensity = 1.5;
       } else if (action === "researching") {
         const swivel = Math.sin(tLocal * 0.95) * 0.24;
@@ -362,7 +364,7 @@ export function stepOfficeRigsAndConnections<T extends OfficeBotInput>(opts: {
         rig.eyeMat.color.setHex(0x38bdf8);
         rig.statusRing.visible = true;
         rig.statusRingMat.color.setHex(0x0ea5e9);
-        rig.statusRingMat.opacity = 0.34 + Math.sin(tLocal * 3.4) * 0.12;
+        rig.statusRingMat.opacity = 0.56 + Math.sin(tLocal * 3.4) * 0.14;
         rig.lampBulbMat.emissiveIntensity = 1.35;
       } else if (action === "thinking") {
         const swivel = Math.sin(tLocal * 0.72) * 0.3;
@@ -378,8 +380,8 @@ export function stepOfficeRigsAndConnections<T extends OfficeBotInput>(opts: {
         rig.thoughtGroup.position.y = 0.96 + Math.sin(tLocal * 3) * 0.04;
         rig.eyeMat.color.setHex(0xfbbf24);
         rig.statusRing.visible = true;
-        rig.statusRingMat.color.setHex(0xa855f7);
-        rig.statusRingMat.opacity = 0.34 + Math.sin(tLocal * 3.2) * 0.14;
+        rig.statusRingMat.color.setHex(0x8b5cf6);
+        rig.statusRingMat.opacity = 0.56 + Math.sin(tLocal * 3.2) * 0.16;
         rig.lampBulbMat.emissiveIntensity = 1.25;
       } else if (action === "waiting") {
         const swivel = 0.42 + Math.sin(tLocal * 1.5) * 0.12;
@@ -390,10 +392,13 @@ export function stepOfficeRigsAndConnections<T extends OfficeBotInput>(opts: {
         rig.headGroup.rotation.set(-0.06, Math.sin(tLocal * 2.6) * 0.22, 0);
         rig.leftArm.rotation.set(-0.52, 0, -0.08);
         rig.rightArm.rotation.set(-2.55 + Math.sin(tLocal * 7.2) * 0.25, 0, 0.28 + Math.cos(tLocal * 7.2) * 0.28);
+        rig.waitingBeacon.visible = true;
+        rig.waitingBeacon.position.y = 1.04 + Math.sin(tLocal * 4.4) * 0.075;
+        rig.waitingBeacon.rotation.y = elapsed * 2.1;
         rig.eyeMat.color.setHex(0xfbbf24);
         rig.statusRing.visible = true;
         rig.statusRingMat.color.setHex(0xf59e0b);
-        rig.statusRingMat.opacity = 0.36 + Math.sin(tLocal * 4) * 0.18;
+        rig.statusRingMat.opacity = 0.64 + Math.sin(tLocal * 4.5) * 0.2;
         rig.lampBulbMat.emissiveIntensity = 1.2 + Math.sin(tLocal * 4.5) * 0.4;
       } else if (action === "offline") {
         rig.currentRotY = denseMode ? rig.seatRotationY : lerpAngle(rig.currentRotY, rig.seatRotationY, dt * 6);
@@ -471,7 +476,7 @@ export function stepOfficeRigsAndConnections<T extends OfficeBotInput>(opts: {
       || desk.screenState === "starting";
     if (rig.lastScreenKey !== screenKey || (redrawScreens && isAnimatedScreen)) {
       rig.lastScreenKey = screenKey;
-      drawProceduralMonitorScreen(rig.screenCanvas, desk.bodyHex, desk.screenState, desk.workAction, elapsed);
+      drawProceduralMonitorScreen(rig.screenCanvas, desk.bodyHex, desk.screenState, desk.workAction, elapsed, isNight);
       rig.screenTexture.needsUpdate = true;
     }
   }

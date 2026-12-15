@@ -1,7 +1,9 @@
 import { useState, type MutableRefObject } from "react";
 import {
+  AlertCircle,
   ArrowDown,
   ArrowUp,
+  BarChart3,
   Building2,
   Compass,
   Crown,
@@ -16,6 +18,7 @@ import {
   Users,
 } from "lucide-react";
 
+import { matchesOfficeStatusFilter, type OfficeStatusFilter } from "./VirtualOfficeGuideBar";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { OfficeBotInput, OfficePlan } from "@/lib/virtual-office";
@@ -104,7 +107,7 @@ export function VirtualOfficeFallback<T extends OfficeBotInput>({
               : "border-hairline/60 bg-panel text-ink-secondary hover:bg-control hover:text-ink",
           )}
         >
-          <Users size={14} className="text-accent" />
+          <Users size={14} aria-hidden="true" className="text-accent" />
           <span>
             {roundtableAttendeeCount >= 2
               ? t("office3d.roundtable.badgeActive", { count: roundtableAttendeeCount })
@@ -192,7 +195,7 @@ export function VirtualOfficeFallback<T extends OfficeBotInput>({
                 onPairBots?.(sourceId, desk.bot.id);
               }}
               className={cn(
-                "flex cursor-grab flex-col justify-between gap-3 rounded-2xl border bg-card p-4 shadow-xs transition-colors active:cursor-grabbing",
+                "flex cursor-grab flex-col justify-between gap-3 rounded-xl border bg-card p-4 transition-colors active:cursor-grabbing",
                 fallbackHoverId === deskHoverKey ? "border-success bg-success/10" : "border-hairline/60",
               )}
             >
@@ -200,7 +203,7 @@ export function VirtualOfficeFallback<T extends OfficeBotInput>({
                 <span className="flex items-center gap-2 font-semibold text-ink">
                   <span className="size-3 rounded-full" style={{ backgroundColor: desk.bodyHex }} />
                   {name}
-                  {desk.role === "chief" && <Crown size={13} className="text-warning" />}
+                  {desk.role === "chief" && <Crown size={13} aria-hidden="true" className="text-warning" />}
                 </span>
                 <span className="text-[11px] text-ink-secondary">{desk.sectionName}</span>
               </div>
@@ -209,9 +212,9 @@ export function VirtualOfficeFallback<T extends OfficeBotInput>({
                 <button
                   type="button"
                   onClick={() => onOpenBotChat(desk.bot)}
-                  className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[12px] font-medium text-white hover:brightness-110"
+                  className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[12px] font-medium text-accent-ink hover:brightness-110"
                 >
-                  <MessageCircle size={13} />
+                  <MessageCircle size={13} aria-hidden="true" />
                   {t("canvas.openChat")}
                 </button>
               </div>
@@ -227,6 +230,7 @@ export function VirtualOfficeOverlayHud<T extends OfficeBotInput>({
   plan,
   botDisplayNames,
   selectedBotId,
+  statusFilter = "all",
   roundtableAttendeeCount,
   canManage,
   dragHud,
@@ -234,6 +238,8 @@ export function VirtualOfficeOverlayHud<T extends OfficeBotInput>({
   zoneLabelRefs,
   meetingBadgeRef,
   onSelectBot,
+  onFocusZone,
+  onFocusKpiWall,
   onSelectMeetingTable,
   onCameraStep,
   onResetCamera,
@@ -241,6 +247,7 @@ export function VirtualOfficeOverlayHud<T extends OfficeBotInput>({
   plan: OfficePlan<T>;
   botDisplayNames: Readonly<Record<string, string>>;
   selectedBotId: string | null;
+  statusFilter?: OfficeStatusFilter;
   roundtableAttendeeCount: number;
   canManage: boolean;
   dragHud: DragHudState | null;
@@ -248,6 +255,8 @@ export function VirtualOfficeOverlayHud<T extends OfficeBotInput>({
   zoneLabelRefs: MutableRefObject<Map<string, HTMLDivElement>>;
   meetingBadgeRef: MutableRefObject<HTMLButtonElement | null>;
   onSelectBot: (botId: string | null) => void;
+  onFocusZone?: (zoneKey: string) => void;
+  onFocusKpiWall?: () => void;
   onSelectMeetingTable?: () => void;
   onCameraStep?: (deltaAzimuth: number, deltaPolar: number, zoomFactor?: number) => void;
   onResetCamera?: () => void;
@@ -270,6 +279,9 @@ export function VirtualOfficeOverlayHud<T extends OfficeBotInput>({
       {plan.zones.map((zone) => {
         const mapKey = zone.key || "__general__";
         const zoneHighlighted = dragHud?.target?.kind === "move-zone" && dragHud.target.zoneKey === zone.key;
+        const activeInZone = zone.desks.filter(
+          (desk) => desk.posture === "typing" || desk.posture === "talking" || desk.posture === "waiting",
+        ).length;
         return (
           <div
             key={mapKey}
@@ -278,19 +290,40 @@ export function VirtualOfficeOverlayHud<T extends OfficeBotInput>({
               if (node) zoneLabelRefs.current.set(mapKey, node);
               else zoneLabelRefs.current.delete(mapKey);
             }}
-            className="pointer-events-none absolute left-0 top-0 opacity-0 will-change-transform"
+            className="pointer-events-none absolute start-0 top-0 opacity-0 will-change-transform"
           >
-            <span
+            <button
+              type="button"
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={() => onFocusZone?.(zone.key)}
+              title={t("office3d.zone.focusHint", { name: zone.name })}
+              style={zoneHighlighted ? undefined : { borderColor: `color-mix(in srgb, ${zone.accentHex} 52%, transparent)` }}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tracking-tight shadow-sm backdrop-blur-xs transition-colors",
+                "pointer-events-auto inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] font-semibold tracking-tight shadow-md backdrop-blur-xs transition-colors motion-reduce:transition-none",
                 zoneHighlighted
-                  ? "border-accent bg-accent text-white ring-2 ring-accent/35"
-                  : "border-hairline/50 bg-panel/85 text-ink",
+                  ? "border-accent bg-accent text-accent-ink ring-2 ring-accent/35"
+                  : "bg-panel/95 text-ink hover:bg-card",
               )}
             >
-              <span className="size-2 rounded-full" style={{ backgroundColor: zoneHighlighted ? "#ffffff" : zone.accentHex }} />
-              {zone.name}
-            </span>
+              <span
+                aria-hidden="true"
+                className="size-2.5 shrink-0 rounded-full"
+                style={{ backgroundColor: zoneHighlighted ? "currentColor" : zone.accentHex }}
+              />
+              <span>{zone.name}</span>
+              <span
+                className={cn(
+                  "tabular-nums rounded-full px-1.5 py-0.2 text-[11px] font-medium",
+                  zoneHighlighted
+                    ? "bg-accent-ink/20 text-accent-ink"
+                    : activeInZone > 0
+                      ? "bg-success/15 text-success"
+                      : "bg-control text-ink-secondary",
+                )}
+              >
+                {activeInZone > 0 ? `${activeInZone}/${zone.desks.length}` : zone.desks.length}
+              </span>
+            </button>
           </div>
         );
       })}
@@ -300,21 +333,23 @@ export function VirtualOfficeOverlayHud<T extends OfficeBotInput>({
           type="button"
           ref={meetingBadgeRef}
           data-office-meeting-badge
+          onPointerDown={(event) => event.stopPropagation()}
           onClick={() => onSelectMeetingTable?.()}
           className={cn(
-            "pointer-events-auto absolute left-0 top-0 z-15 flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold shadow-md backdrop-blur-xs opacity-0 transition-colors will-change-transform",
+            "pointer-events-auto absolute start-0 top-0 z-15 flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] font-semibold shadow-md backdrop-blur-xs opacity-0 transition-colors will-change-transform motion-reduce:transition-none",
             dragTarget?.kind === "meeting-table"
-              ? "scale-105 border-purple-400 bg-purple-600 text-white ring-2 ring-purple-400/40"
+              ? "scale-105 border-accent bg-accent text-accent-ink ring-2 ring-accent/40"
               : roundtableAttendeeCount >= 2
-                ? "border-accent bg-accent text-white"
-                : "border-hairline/60 bg-panel/90 text-ink hover:border-accent/55 hover:bg-panel",
+                ? "border-accent bg-accent text-accent-ink"
+                : "border-hairline/70 bg-panel/95 text-ink hover:border-accent/60 hover:bg-card",
           )}
         >
           <Users
-            size={12}
+            size={13}
+            aria-hidden="true"
             className={cn(
               "shrink-0",
-              dragTarget?.kind === "meeting-table" || roundtableAttendeeCount >= 2 ? "text-white" : "text-accent",
+              dragTarget?.kind === "meeting-table" || roundtableAttendeeCount >= 2 ? "text-accent-ink" : "text-accent",
             )}
           />
           <span>
@@ -330,10 +365,16 @@ export function VirtualOfficeOverlayHud<T extends OfficeBotInput>({
         const isPairTarget = dragHud?.target?.kind === "pair" && dragHud.target.targetBotId === desk.bot.id;
         const isDragSource = dragHud?.sourceBotId === desk.bot.id;
         const isTalking = desk.workAction === "talking";
+        const isWaiting = desk.workAction === "waiting";
+        const filterActive = statusFilter !== "all";
+        const matchesFilter = matchesOfficeStatusFilter(desk, statusFilter);
+
         if (
           denseOffice
+          && !filterActive
           && !selected
           && !isTalking
+          && !isWaiting
           && !isPairTarget
           && !isDragSource
           && (desk.posture === "idle" || desk.posture === "offline")
@@ -343,6 +384,7 @@ export function VirtualOfficeOverlayHud<T extends OfficeBotInput>({
         }
         const name = botDisplayNames[desk.bot.id] ?? desk.bot.name;
         const liveBubble = defaultBubbleForAction(desk, botDisplayNames);
+        const dimmedByFilter = filterActive && !matchesFilter && !selected && !isPairTarget && !isDragSource;
 
         return (
           <div
@@ -353,11 +395,11 @@ export function VirtualOfficeOverlayHud<T extends OfficeBotInput>({
             }}
             data-office-bot-pin={desk.bot.id}
             className={cn(
-              "pointer-events-none absolute left-0 top-0 flex flex-col items-center gap-1 opacity-0 will-change-transform",
-              (selected || isTalking || isPairTarget || isDragSource) && "z-20",
+              "pointer-events-none absolute start-0 top-0 flex flex-col items-center gap-1 opacity-0 will-change-transform",
+              (selected || isTalking || isWaiting || isPairTarget || isDragSource) && "z-20",
             )}
           >
-            {liveBubble && (
+            {liveBubble && !dimmedByFilter && (
               <button
                 type="button"
                 data-office-bubble={desk.bot.id}
@@ -369,18 +411,20 @@ export function VirtualOfficeOverlayHud<T extends OfficeBotInput>({
                   }
                 }}
                 className={cn(
-                  "pointer-events-auto flex max-w-[230px] cursor-grab items-center gap-1.5 rounded-xl border px-2.5 py-1 text-left text-[11px] font-medium shadow-md backdrop-blur-xs transition-colors active:cursor-grabbing",
-                  desk.workAction === "waiting"
-                    ? "border-warning/50 bg-panel/95 text-warning"
+                  "pointer-events-auto flex cursor-grab items-center gap-1 rounded-lg border px-2 py-0.5 text-start text-[10.5px] font-medium shadow-sm backdrop-blur-xs transition-colors active:cursor-grabbing motion-reduce:transition-none",
+                  isWaiting
+                    ? "max-w-[190px] border-warning bg-panel/98 text-warning ring-1 ring-warning/30"
                     : isTalking
-                      ? "border-accent/55 bg-panel/95 text-ink"
-                      : "border-success/45 bg-panel/95 text-ink",
+                      ? "max-w-[184px] border-accent/65 bg-panel/98 text-ink"
+                      : "max-w-[152px] border-success/55 bg-panel/92 text-ink-secondary",
                 )}
               >
-                {isTalking ? (
-                  <MessagesSquare size={11} className="shrink-0 animate-pulse text-accent" />
+                {isWaiting ? (
+                  <AlertCircle size={11} aria-hidden="true" className="shrink-0 text-warning" />
+                ) : isTalking ? (
+                  <MessagesSquare size={11} aria-hidden="true" className="shrink-0 animate-pulse text-accent motion-reduce:animate-none" />
                 ) : (
-                  <Sparkles size={11} className={cn("shrink-0", desk.workAction === "waiting" ? "text-warning" : "animate-pulse text-success")} />
+                  <Sparkles size={10} aria-hidden="true" className="shrink-0 animate-pulse text-success motion-reduce:animate-none" />
                 )}
                 <span className="truncate">{liveBubble}</span>
               </button>
@@ -396,36 +440,53 @@ export function VirtualOfficeOverlayHud<T extends OfficeBotInput>({
                 }
               }}
               className={cn(
-                "flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium shadow-sm backdrop-blur-xs transition-all",
-                !denseOffice || selected || isTalking || isPairTarget || isDragSource || desk.posture === "waiting"
+                "flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11.5px] font-semibold shadow-sm backdrop-blur-xs transition-all motion-reduce:transition-none",
+                dimmedByFilter ? "opacity-35" : "opacity-100",
+                !denseOffice || filterActive || selected || isTalking || isWaiting || isPairTarget || isDragSource
                   ? "pointer-events-auto cursor-grab active:cursor-grabbing"
                   : "pointer-events-none",
                 isPairTarget
-                  ? "scale-105 border-success bg-success text-white ring-2 ring-success/40"
+                  ? "scale-105 border-success bg-success text-success-ink ring-2 ring-success/40"
                   : selected || isDragSource
-                    ? "border-accent bg-accent text-white"
-                    : "border-hairline/60 bg-card/90 text-ink hover:border-accent/50 hover:bg-card",
+                    ? "border-accent bg-accent text-accent-ink"
+                    : isWaiting
+                      ? "border-warning bg-panel/95 text-ink ring-1 ring-warning/35 hover:bg-card"
+                      : "border-hairline/75 bg-panel/95 text-ink hover:border-accent/60 hover:bg-card",
               )}
             >
               <span
+                aria-hidden="true"
                 className={cn(
                   "size-2 shrink-0 rounded-full",
                   isPairTarget
-                    ? "bg-white"
-                    : isTalking
-                      ? "animate-pulse bg-accent"
-                      : desk.posture === "typing"
-                        ? "animate-pulse bg-success"
-                        : desk.posture === "waiting"
-                          ? "animate-pulse bg-warning"
-                          : desk.posture === "offline"
-                            ? "bg-danger"
-                            : "bg-ink-secondary/45",
+                    ? "bg-success-ink"
+                    : selected || isDragSource
+                      ? "bg-accent-ink"
+                      : isTalking
+                        ? "animate-pulse bg-accent motion-reduce:animate-none"
+                        : desk.posture === "typing"
+                          ? "animate-pulse bg-success motion-reduce:animate-none"
+                          : isWaiting
+                            ? "animate-pulse bg-warning motion-reduce:animate-none"
+                            : desk.posture === "offline"
+                              ? "bg-danger"
+                              : "bg-ink-tertiary",
                 )}
               />
-              <span className="max-w-[120px] truncate">{name}</span>
+              <span className="max-w-[128px] truncate">{name}</span>
               {desk.role === "chief" && (
-                <Crown size={11} className={cn("shrink-0", selected || isPairTarget || isDragSource ? "text-white" : "text-warning")} />
+                <Crown
+                  size={11}
+                  aria-hidden="true"
+                  className={cn(
+                    "shrink-0",
+                    selected || isDragSource
+                      ? "text-accent-ink"
+                      : isPairTarget
+                        ? "text-success-ink"
+                        : "text-warning",
+                  )}
+                />
               )}
             </button>
           </div>
@@ -439,34 +500,34 @@ export function VirtualOfficeOverlayHud<T extends OfficeBotInput>({
             transform: `translate3d(${dragHud.x.toFixed(0)}px, ${dragHud.y.toFixed(0)}px, 0) translate(-50%, calc(-100% - 18px))`,
           }}
           className={cn(
-            "pointer-events-none absolute left-0 top-0 z-40 flex max-w-[310px] items-center gap-2.5 rounded-2xl border px-3 py-2 shadow-xl backdrop-blur-md",
+            "pointer-events-none absolute start-0 top-0 z-40 flex max-w-[310px] items-center gap-2.5 rounded-xl border px-3 py-2 shadow-xl backdrop-blur-md",
             dragHud.target?.kind === "pair"
-              ? "border-success/65 bg-panel/95 text-ink"
+              ? "border-success/70 bg-panel/95 text-ink"
               : dragHud.target?.kind === "meeting-table"
-                ? "border-purple-400/70 bg-panel/95 text-ink"
+                ? "border-accent/70 bg-panel/95 text-ink"
                 : dragHud.target?.kind === "move-zone"
-                  ? "border-accent/65 bg-panel/95 text-ink"
-                  : "border-hairline/70 bg-panel/90 text-ink",
+                  ? "border-accent/70 bg-panel/95 text-ink"
+                  : "border-hairline/70 bg-panel/95 text-ink",
           )}
         >
           <div
             className={cn(
-              "flex size-7 shrink-0 items-center justify-center rounded-xl",
+              "flex size-7 shrink-0 items-center justify-center rounded-lg",
               dragHud.target?.kind === "pair"
                 ? "bg-success/15 text-success"
                 : dragHud.target?.kind === "meeting-table"
-                  ? "bg-purple-500/15 text-purple-400"
+                  ? "bg-accent/15 text-accent"
                   : dragHud.target?.kind === "move-zone"
                     ? "bg-accent/15 text-accent"
                     : "bg-control text-ink-secondary",
             )}
           >
             {dragHud.target?.kind === "move-zone" ? (
-              <Building2 size={14} />
+              <Building2 size={14} aria-hidden="true" />
             ) : dragHud.target?.kind === "meeting-table" ? (
-              <Users size={14} />
+              <Users size={14} aria-hidden="true" />
             ) : (
-              <Handshake size={14} />
+              <Handshake size={14} aria-hidden="true" />
             )}
           </div>
           <div className="min-w-0">
@@ -481,7 +542,7 @@ export function VirtualOfficeOverlayHud<T extends OfficeBotInput>({
                     ? t("office3d.drag.moveBadge", { name: dragSourceName, team: dragHud.target.zoneName })
                     : t("office3d.drag.idleBadge", { name: dragSourceName })}
             </div>
-            <div className="truncate text-[10.5px] text-ink-secondary">
+            <div className="truncate text-[11px] text-ink-secondary">
               {dragHud.target?.kind === "pair"
                 ? t("office3d.drag.pairSub")
                 : dragHud.target?.kind === "meeting-table"
@@ -501,7 +562,7 @@ export function VirtualOfficeOverlayHud<T extends OfficeBotInput>({
           data-office-camera-controls
           onPointerDown={(event) => event.stopPropagation()}
           onDoubleClick={(event) => event.stopPropagation()}
-          className="pointer-events-auto absolute bottom-4 left-4 z-25 flex items-center gap-0.5 rounded-xl border border-hairline/60 bg-panel/92 p-1 shadow-lg backdrop-blur-md lg:bottom-12"
+          className="pointer-events-auto absolute bottom-4 start-4 z-25 grid grid-cols-3 gap-0.5 rounded-xl border border-hairline/70 bg-panel/95 p-1 shadow-lg backdrop-blur-md"
         >
           <button
             type="button"
@@ -509,9 +570,19 @@ export function VirtualOfficeOverlayHud<T extends OfficeBotInput>({
             onClick={() => onCameraStep(-Math.PI / 5, 0, 1)}
             title={t("office3d.cam.rotateLeft")}
             aria-label={t("office3d.cam.rotateLeft")}
-            className="rounded-lg p-1.5 text-ink-secondary transition-colors hover:bg-control hover:text-ink"
+            className="flex size-7 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-control hover:text-ink"
           >
-            <RotateCcw size={14} />
+            <RotateCcw size={14} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            data-office-cam="tilt-up"
+            onClick={() => onCameraStep(0, -0.22, 1)}
+            title={t("office3d.cam.tiltUp")}
+            aria-label={t("office3d.cam.tiltUp")}
+            className="flex size-7 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-control hover:text-ink"
+          >
+            <ArrowUp size={14} aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -519,41 +590,29 @@ export function VirtualOfficeOverlayHud<T extends OfficeBotInput>({
             onClick={() => onCameraStep(Math.PI / 5, 0, 1)}
             title={t("office3d.cam.rotateRight")}
             aria-label={t("office3d.cam.rotateRight")}
-            className="rounded-lg p-1.5 text-ink-secondary transition-colors hover:bg-control hover:text-ink"
+            className="flex size-7 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-control hover:text-ink"
           >
-            <RotateCw size={14} />
+            <RotateCw size={14} aria-hidden="true" />
           </button>
-          <span aria-hidden className="mx-0.5 h-4 w-px bg-hairline/60" />
-          <button
-            type="button"
-            data-office-cam="tilt-up"
-            onClick={() => onCameraStep(0, -0.22, 1)}
-            title={t("office3d.cam.tiltUp")}
-            aria-label={t("office3d.cam.tiltUp")}
-            className="rounded-lg p-1.5 text-ink-secondary transition-colors hover:bg-control hover:text-ink"
-          >
-            <ArrowUp size={14} />
-          </button>
-          <button
-            type="button"
-            data-office-cam="tilt-down"
-            onClick={() => onCameraStep(0, 0.22, 1)}
-            title={t("office3d.cam.tiltDown")}
-            aria-label={t("office3d.cam.tiltDown")}
-            className="rounded-lg p-1.5 text-ink-secondary transition-colors hover:bg-control hover:text-ink"
-          >
-            <ArrowDown size={14} />
-          </button>
-          <span aria-hidden className="mx-0.5 h-4 w-px bg-hairline/60" />
           <button
             type="button"
             data-office-cam="zoom-in"
             onClick={() => onCameraStep(0, 0, 0.78)}
             title={t("office3d.cam.zoomIn")}
             aria-label={t("office3d.cam.zoomIn")}
-            className="rounded-lg p-1.5 text-ink-secondary transition-colors hover:bg-control hover:text-ink"
+            className="flex size-7 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-control hover:text-ink"
           >
-            <Plus size={14} />
+            <Plus size={14} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            data-office-cam="reset"
+            onClick={() => onResetCamera?.()}
+            title={t("office3d.cam.reset")}
+            aria-label={t("office3d.cam.reset")}
+            className="flex size-7 items-center justify-center rounded-lg text-accent transition-colors hover:bg-control"
+          >
+            <Compass size={14} aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -561,24 +620,47 @@ export function VirtualOfficeOverlayHud<T extends OfficeBotInput>({
             onClick={() => onCameraStep(0, 0, 1.28)}
             title={t("office3d.cam.zoomOut")}
             aria-label={t("office3d.cam.zoomOut")}
-            className="rounded-lg p-1.5 text-ink-secondary transition-colors hover:bg-control hover:text-ink"
+            className="flex size-7 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-control hover:text-ink"
           >
-            <Minus size={14} />
+            <Minus size={14} aria-hidden="true" />
           </button>
-          {onResetCamera && (
-            <>
-              <span aria-hidden className="mx-0.5 h-4 w-px bg-hairline/60" />
-              <button
-                type="button"
-                data-office-cam="reset"
-                onClick={onResetCamera}
-                title={t("office3d.cam.reset")}
-                aria-label={t("office3d.cam.reset")}
-                className="rounded-lg p-1.5 text-ink-secondary transition-colors hover:bg-control hover:text-ink"
-              >
-                <Compass size={14} />
-              </button>
-            </>
+          <button
+            type="button"
+            data-office-cam="tilt-down"
+            onClick={() => onCameraStep(0, 0.22, 1)}
+            title={t("office3d.cam.tiltDown")}
+            aria-label={t("office3d.cam.tiltDown")}
+            className="flex size-7 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-control hover:text-ink"
+          >
+            <ArrowDown size={14} aria-hidden="true" />
+          </button>
+          {onFocusKpiWall && plan.desks.length > 0 ? (
+            <button
+              type="button"
+              data-office-cam="kpi-wall"
+              onClick={onFocusKpiWall}
+              title={t("office3d.kpi.focusWall")}
+              aria-label={t("office3d.kpi.focusWall")}
+              className="flex size-7 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-control hover:text-ink"
+            >
+              <BarChart3 size={14} aria-hidden="true" />
+            </button>
+          ) : (
+            <span aria-hidden="true" />
+          )}
+          {onSelectMeetingTable && plan.desks.length >= 2 ? (
+            <button
+              type="button"
+              data-office-cam="meeting-table"
+              onClick={onSelectMeetingTable}
+              title={t("office3d.roundtable.focusTable")}
+              aria-label={t("office3d.roundtable.focusTable")}
+              className="flex size-7 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-control hover:text-ink"
+            >
+              <Users size={14} aria-hidden="true" />
+            </button>
+          ) : (
+            <span aria-hidden="true" />
           )}
         </div>
       )}

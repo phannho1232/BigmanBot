@@ -8,6 +8,7 @@ import {
   resolveBotBodyHex,
   resolveBotPosture,
   resolveBotWorkAction,
+  zoneFocusCamera,
   type OfficeBotInput,
 } from "./virtual-office";
 import type { MapComputer } from "../../shared/map-computer";
@@ -193,5 +194,11 @@ describe("virtual office spatial plan", () => {
     expect(plan.desks).toHaveLength(66);
     const ratio = Math.max(plan.floor.width, plan.floor.depth) / Math.min(plan.floor.width, plan.floor.depth);
     expect(ratio).toBeLessThan(2.1);
+
+    const opsZone = plan.zones.find((zone) => zone.name === "Ops")!;
+    const cam = zoneFocusCamera(opsZone);
+    expect(cam.target.x).toBeCloseTo(opsZone.x);
+    expect(cam.target.z).toBeCloseTo(opsZone.z);
+    expect(cam.position.y).toBeGreaterThan(4.5);
   });
 });

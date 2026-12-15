@@ -18,9 +18,11 @@ vi.mock("@/lib/use-owner-or-admin", () => ({
   useOwnerOrAdmin: () => true,
 }));
 
-vi.mock("./lazy-screens", () => {
+vi.mock("./lazy-screens", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./lazy-screens")>();
   const noopScreen = () => ({ preload: vi.fn().mockResolvedValue(() => null) });
   return {
+    ...actual,
     BotSettingsDialog: noopScreen(),
     ComputerPanel: noopScreen(),
     PublishedAppsPage: noopScreen(),
@@ -748,5 +750,47 @@ describe("VirtualOfficePage", () => {
     expect(host.querySelector("[data-office-move-notice]")?.textContent).toContain(
       "Đã xử lý xong mọi yêu cầu chờ duyệt",
     );
+  });
+
+  it("defaults to bright daylight, groups roster by department, filters by status legend, and toggles quick guide", async () => {
+    const atlas = makeBot({ id: "atlas", name: "Atlas", section: "Kỹ thuật", chiefOfStaff: true, busy: true });
+    const giaHan = makeBot({ id: "gia-han", name: "Gia Hân", section: "Marketing", activity: "waiting-on-you" });
+    const minh = makeBot({ id: "minh", name: "Minh", section: "Marketing", busy: false });
+
+    await mount({ bots: [atlas, giaHan, minh], sections: ["Kỹ thuật", "Marketing"] });
+
+    const lightBtn = host.querySelector<HTMLButtonElement>("[data-office-lighting-toggle]");
+    expect(lightBtn).toBeTruthy();
+    expect(lightBtn!.textContent).toContain("Ban ngày");
+    await act(async () => lightBtn!.click());
+    expect(lightBtn!.textContent).toContain("Ca đêm");
+
+    expect(host.querySelector('[data-office-roster-zone="Kỹ thuật"]')).toBeTruthy();
+    expect(host.querySelector('[data-office-roster-zone="Marketing"]')).toBeTruthy();
+
+    const workingFilter = host.querySelector<HTMLButtonElement>('[data-office-filter="working"]');
+    expect(workingFilter).toBeTruthy();
+    await act(async () => workingFilter!.click());
+    expect(host.querySelector('[data-office-roster-bot="atlas"]')).toBeTruthy();
+    expect(host.querySelector('[data-office-roster-bot="gia-han"]')).toBeNull();
+    expect(host.querySelector('[data-office-roster-bot="minh"]')).toBeNull();
+
+    const waitingFilter = host.querySelector<HTMLButtonElement>('[data-office-filter="waiting"]');
+    expect(waitingFilter).toBeTruthy();
+    await act(async () => waitingFilter!.click());
+    expect(host.querySelector('[data-office-roster-bot="gia-han"]')).toBeTruthy();
+    expect(host.querySelector('[data-office-roster-bot="atlas"]')).toBeNull();
+
+    await act(async () => waitingFilter!.click());
+    expect(host.querySelector('[data-office-roster-bot="atlas"]')).toBeTruthy();
+    expect(host.querySelector('[data-office-roster-bot="minh"]')).toBeTruthy();
+
+    const guideBtn = host.querySelector<HTMLButtonElement>("[data-office-guide-toggle]");
+    expect(guideBtn).toBeTruthy();
+    expect(host.querySelector("[data-office-guide-card]")).toBeNull();
+    await act(async () => guideBtn!.click());
+    const guideCard = host.querySelector("[data-office-guide-card]");
+    expect(guideCard).toBeTruthy();
+    expect(guideCard!.textContent).toContain("Cách dùng Văn phòng 3D");
   });
 });

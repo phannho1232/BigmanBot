@@ -17,14 +17,13 @@ import {
   VirtualOfficeApprovalQueueCard,
 } from "./VirtualOfficeApprovalQueue";
 import { VirtualOfficeChatCard } from "./VirtualOfficeChatCard";
+import { VirtualOfficeGuideBar, type OfficeStatusFilter } from "./VirtualOfficeGuideBar";
 import { VirtualOfficeHeader } from "./VirtualOfficeHeader";
 import { VirtualOfficePairCard } from "./VirtualOfficePairCard";
 import { VirtualOfficeRoundtableCard, type RoundtableSectionOption } from "./VirtualOfficeRoundtableCard";
 import { VirtualOfficeScene, type OfficeLightingMode } from "./VirtualOfficeScene";
 import { VirtualOfficeKpiDrawer, VirtualOfficeRosterSidebar } from "./VirtualOfficeSidePanels";
-import { computerStepLine } from "@/lib/computer-step";
 import { cn } from "@/lib/cn";
-import { activityPreview, botEngine } from "@/lib/failed-turn";
 import { t } from "@/lib/i18n";
 import {
   EMPTY_TEAM_MAP_SNAPSHOT,
@@ -36,64 +35,22 @@ import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import {
   buildOfficePlan,
   detectOfficeConversations,
-  type LiveWorkKind,
   type OfficeBotInput,
   type OfficeConversationInput,
 } from "@/lib/virtual-office";
 import {
+  buildOfficeDemoOverlay,
+  liveBotActivity,
+  resolveLiveWorkKind,
+} from "@/lib/virtual-office-demo";
+import {
   buildOfficeKpiSummary,
   type OfficeKpiAlert,
 } from "@/lib/virtual-office-kpi";
-import { api, useStore, type Bot, type InstanceInfo } from "@/state/store";
+import { api, useStore, type Bot } from "@/state/store";
 import { teamBotName, useTeamPeople } from "@/state/team-people";
-import { turnLive } from "@/state/turn-status";
 
-function inferToolWorkKind(toolName: string | undefined): LiveWorkKind | undefined {
-  if (!toolName) return undefined;
-  const lower = toolName.toLowerCase();
-  if (lower.includes("computer")) return "screen";
-  if (lower.includes("bash") || lower.includes("command") || lower.includes("exec") || lower.includes("terminal") || lower.includes("shell")) {
-    return "command";
-  }
-  if (lower.includes("read") || lower.includes("grep") || lower.includes("glob") || lower.includes("search") || lower.includes("web") || lower.includes("fetch") || lower.includes("browse")) {
-    return "read";
-  }
-  if (lower.includes("write") || lower.includes("edit") || lower.includes("patch")) {
-    return "write";
-  }
-  return undefined;
-}
-
-function resolveLiveWorkKind(bot: Bot): LiveWorkKind | undefined {
-  if (!bot.busy && bot.activity !== "working") return undefined;
-  const candidateThreadIds = [
-    bot.threadId,
-    ...(bot.tasks?.filter((task) => task.busy).map((task) => task.threadId) ?? []),
-  ];
-  for (const threadId of candidateThreadIds) {
-    const live = turnLive(threadId);
-    if (live.status) {
-      return live.status.activity === "summarizing" || live.status.activity === "connecting"
-        ? "thinking"
-        : live.status.activity;
-    }
-  }
-  const lastTool = bot.messages.findLast((msg) => msg.kind === "activity" && msg.tool)?.tool;
-  if (lastTool?.step?.activity) return lastTool.step.activity;
-  return inferToolWorkKind(lastTool?.name);
-}
-
-function liveBotActivity(bot: Bot, instances: InstanceInfo[]): string | undefined {
-  if (!bot.busy) return undefined;
-  const open = bot.tasks?.find((task) => task.threadId === bot.threadId);
-  const last = !open || open.busy ? bot.messages.findLast((message) => message.kind === "activity" && message.tool) : undefined;
-  if (last?.tool) return computerStepLine(last.tool) ?? activityPreview(last.tool, botEngine(bot, instances), last.dataResult);
-  return bot.tasks?.find((task) => task.busy && task.threadId !== bot.threadId && task.title.trim())?.title;
-}
-
-const DEMO_WORK_KINDS: readonly LiveWorkKind[] = ["write", "read", "thinking", "command"];
-
-const LIGHTING_CYCLE: readonly OfficeLightingMode[] = ["auto", "day", "night"];
+const LIGHTING_CYCLE: readonly OfficeLightingMode[] = ["day", "night", "auto"];
 
 export function VirtualOfficePage() {
   const { state, dispatch } = useStore();
@@ -120,12 +77,14 @@ export function VirtualOfficePage() {
   } | null>(null);
   const [moveNotice, setMoveNotice] = useState<string | null>(null);
   const [kpiOpen, setKpiOpen] = useState(false);
-  const [lightingMode, setLightingMode] = useState<OfficeLightingMode>("auto");
+  const [lightingMode, setLightingMode] = useState<OfficeLightingMode>("day");
+  const [statusFilter, setStatusFilter] = useState<OfficeStatusFilter>("all");
   const [demoActive, setDemoActive] = useState(false);
   const [clockNow, setClockNow] = useState(() => Date.now());
   const [resetNonce, setResetNonce] = useState(0);
   const [kpiFocusNonce, setKpiFocusNonce] = useState(0);
   const [focusRequest, setFocusRequest] = useState<{ botId: string; nonce: number } | null>(null);
+  const [zoneFocusRequest, setZoneFocusRequest] = useState<{ zoneKey: string; nonce: number } | null>(null);
 
   const canManage = !remoteClient && admin !== false;
 
@@ -202,86 +161,17 @@ export function VirtualOfficePage() {
     return () => window.clearInterval(timer);
   }, [needsFastClock]);
 
-  const demoOverlay = useMemo(() => {
-    if (!demoActive || bots.length === 0) {
-      return {
-        conversations: [] as OfficeConversationInput[],
-        workKinds: {} as Record<string, LiveWorkKind>,
-        activities: {} as Record<string, string>,
-        busyBotIds: new Set<string>(),
-      };
-    }
-
-    const realTalkingIds = new Set(realConversations.flatMap((item) => item.participantBotIds));
-    const available = bots.filter(
-      (bot) =>
-        !bot.busy
-        && bot.activity !== "working"
-        && bot.activity !== "waiting-on-you"
-        && bot.activity !== "dead"
-        && bot.activity !== "no-signal"
-        && !realTalkingIds.has(bot.id),
-    );
-
-    const stage = Math.floor(clockNow / 11_000);
-    const subTurn = Math.floor(clockNow / 3_600) % 2;
-    const conversations: OfficeConversationInput[] = [];
-    const talkingIds = new Set<string>();
-
-    if (available.length >= 3 && stage % 3 === 2) {
-      const attendees = available.slice(0, Math.min(4, available.length));
-      const speaker = attendees[Math.floor(clockNow / 3_200) % attendees.length]!;
-      for (const bot of attendees) talkingIds.add(bot.id);
-      conversations.push({
-        id: `demo-lounge-${stage}`,
-        kind: "lounge-meeting",
-        initiatorBotId: attendees[0]!.id,
-        participantBotIds: attendees.map((bot) => bot.id),
-        speakerBotId: speaker.id,
-        topic: t("office3d.demo.groupSync"),
-        dialogueByBotId: {
-          [speaker.id]: t("office3d.demo.groupSync"),
-        },
-      });
-    } else if (available.length >= 2) {
-      const idxA = stage % available.length;
-      const idxB = (idxA + 1) % available.length;
-      const botA = available[idxA]!;
-      const botB = available[idxB]!;
-      talkingIds.add(botA.id);
-      talkingIds.add(botB.id);
-      const nameB = botDisplayNames[botB.id] ?? botB.name;
-      conversations.push({
-        id: `demo-visit-${botA.id}-${botB.id}`,
-        kind: "desk-visit",
-        initiatorBotId: botA.id,
-        participantBotIds: [botA.id, botB.id],
-        speakerBotId: subTurn === 0 ? botA.id : botB.id,
-        dialogueByBotId: {
-          [botA.id]: t("office3d.demo.talkAsk", { name: nameB }),
-          [botB.id]: t("office3d.demo.talkReply"),
-        },
-      });
-    }
-
-    const workKinds: Record<string, LiveWorkKind> = {};
-    const activities: Record<string, string> = {};
-    const busyBotIds = new Set<string>();
-
-    available.forEach((bot, index) => {
-      if (talkingIds.has(bot.id)) return;
-      const kind = DEMO_WORK_KINDS[(index + stage) % DEMO_WORK_KINDS.length]!;
-      workKinds[bot.id] = kind;
-      busyBotIds.add(bot.id);
-      activities[bot.id] = kind === "read"
-        ? t("office3d.demo.researching")
-        : kind === "thinking"
-          ? t("office3d.demo.thinking")
-          : t("office3d.demo.coding");
-    });
-
-    return { conversations, workKinds, activities, busyBotIds };
-  }, [demoActive, bots, realConversations, clockNow, botDisplayNames]);
+  const demoOverlay = useMemo(
+    () =>
+      buildOfficeDemoOverlay({
+        demoActive,
+        bots,
+        realConversations,
+        clockNow,
+        botDisplayNames,
+      }),
+    [demoActive, bots, realConversations, clockNow, botDisplayNames],
+  );
 
   const effectiveSections = useMemo(() => {
     if (!demoActive || demoOverlay.busyBotIds.size === 0) return sections;
@@ -480,6 +370,10 @@ export function VirtualOfficePage() {
 
   const focusCameraOnBotOnly = useCallback((botId: string) => {
     setFocusRequest((previous) => ({ botId, nonce: (previous?.nonce ?? 0) + 1 }));
+  }, []);
+
+  const focusZoneCamera = useCallback((zoneKey: string) => {
+    setZoneFocusRequest((previous) => ({ zoneKey, nonce: (previous?.nonce ?? 0) + 1 }));
   }, []);
 
   const handleQueueCleared = useCallback(() => {
@@ -742,6 +636,7 @@ export function VirtualOfficePage() {
         botCount={bots.length}
         workingCount={workingCount}
         talkingCount={talkingCount}
+        waitingCount={approvalQueue.items.length}
         activeHandoffs={activeHandoffs}
         kpi={kpi}
         roundtableOpen={roundtableOpen}
@@ -750,6 +645,13 @@ export function VirtualOfficePage() {
         demoActive={demoActive}
         lightingMode={lightingMode}
         lightingLabel={lightingLabel}
+        onOpenWaitingQueue={() => {
+          setSelectedBotId(null);
+          setActivePair(null);
+          setRoundtableOpen(false);
+          setKpiOpen(false);
+          approvalQueue.openForBot();
+        }}
         onToggleRoundtable={() => {
           if (roundtableOpen) setRoundtableOpen(false);
           else openRoundtable();
@@ -770,9 +672,22 @@ export function VirtualOfficePage() {
         onCycleLighting={cycleLighting}
         onResetCamera={() => {
           setSelectedBotId(null);
+          setStatusFilter("all");
           setResetNonce((value) => value + 1);
         }}
         onOpenTeamMap={() => dispatch({ type: "showTeamMap" })}
+      />
+
+      <VirtualOfficeGuideBar
+        desks={plan.desks}
+        zones={plan.zones}
+        statusFilter={statusFilter}
+        onStatusFilterChange={setStatusFilter}
+        onFocusZone={focusZoneCamera}
+        onResetCamera={() => {
+          setSelectedBotId(null);
+          setResetNonce((value) => value + 1);
+        }}
       />
 
       <div className="relative flex min-h-0 flex-1">
@@ -781,15 +696,18 @@ export function VirtualOfficePage() {
           kpi={kpi}
           botDisplayNames={botDisplayNames}
           selectedBotId={highlightedBotId}
+          statusFilter={statusFilter}
           lightingMode={lightingMode}
           resetNonce={resetNonce}
           kpiFocusNonce={kpiFocusNonce}
           meetingFocusNonce={meetingFocusNonce}
           roundtableAttendeeCount={roundtableOpen ? validRoundtableAttendeeIds.length : 0}
           focusRequest={focusRequest}
+          zoneFocusRequest={zoneFocusRequest}
           canManage={canManage}
           onSelectBot={selectBotInOffice}
           onOpenBotChat={openInlineBotChat}
+          onFocusZone={focusZoneCamera}
           onPairBots={handlePairBots}
           onMoveBotToSection={handleRequestMoveBot}
           onSelectMeetingTable={openRoundtable}
@@ -859,11 +777,15 @@ export function VirtualOfficePage() {
 
         <VirtualOfficeRosterSidebar
           desks={plan.desks}
+          zones={plan.zones}
           botDisplayNames={botDisplayNames}
           selectedBotId={highlightedBotId}
           activePair={activePair}
           roundtableOpen={roundtableOpen}
           roundtableAttendeeIds={validRoundtableAttendeeIds}
+          statusFilter={statusFilter}
+          onStatusFilterChange={setStatusFilter}
+          onFocusZone={focusZoneCamera}
           onPairBots={handlePairBots}
           onFocusBotDesk={focusBotDesk}
         />
@@ -979,12 +901,6 @@ export function VirtualOfficePage() {
           onCancel={() => setPendingMove(null)}
           onConfirm={() => void confirmMoveBot()}
         />
-
-        <div className="pointer-events-none absolute bottom-3 left-4 flex justify-start max-lg:hidden">
-          <p className="rounded-xl border border-hairline/40 bg-panel/80 px-3 py-1.5 text-[11px] text-ink-secondary backdrop-blur-xs">
-            {t("office3d.controlsHint")}
-          </p>
-        </div>
       </div>
     </main>
   );

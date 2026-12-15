@@ -185,14 +185,14 @@ export interface ConversationBotSignal {
 }
 
 const ZONE_ACCENTS = [
-  "#377FE6",
-  "#009957",
-  "#8057C8",
-  "#E78531",
-  "#01A492",
-  "#D84F8B",
-  "#0EA5C6",
-  "#D8A729",
+  "#2563EB",
+  "#10B981",
+  "#F97316",
+  "#8B5CF6",
+  "#EC4899",
+  "#0D9488",
+  "#EAB308",
+  "#4F46E5",
 ] as const;
 
 const DESK_SPACING_X = 3.4;
@@ -834,13 +834,16 @@ export function buildOfficePlan<T extends OfficeBotInput>(
 
 export function overviewCameraForFloor(floor: OfficeFloorBounds): OfficeCameraPose {
   const span = Math.max(floor.width, floor.depth);
-  const distance = Math.max(12, span * 0.86);
+  const distance = Math.max(13, span * 0.94);
+  const sideShift = span * 0.11;
+  const targetX = floor.centerX - sideShift * 0.74;
+  const targetZ = floor.centerZ + sideShift * 0.67;
   return {
-    target: { x: floor.centerX, y: 0.55, z: floor.centerZ },
+    target: { x: targetX, y: 0.55, z: targetZ },
     position: {
-      x: floor.centerX + distance * 0.66,
+      x: targetX + distance * 0.66,
       y: distance * 0.62,
-      z: floor.centerZ + distance * 0.72,
+      z: targetZ + distance * 0.72,
     },
   };
 }
@@ -863,6 +866,21 @@ export function meetingTableCamera(meetingTable: OfficePoint2D): OfficeCameraPos
       x: meetingTable.x + 3.4,
       y: 4.35,
       z: meetingTable.z + 5.6,
+    },
+  };
+}
+
+export function zoneFocusCamera(
+  zone: Pick<OfficeZone, "x" | "z" | "width" | "depth">,
+): OfficeCameraPose {
+  const span = Math.max(zone.width, zone.depth);
+  const distance = Math.max(7.2, span * 0.92);
+  return {
+    target: { x: zone.x, y: 0.72, z: zone.z },
+    position: {
+      x: zone.x + distance * 0.45,
+      y: Math.max(4.8, distance * 0.68),
+      z: zone.z + distance * 0.78,
     },
   };
 }

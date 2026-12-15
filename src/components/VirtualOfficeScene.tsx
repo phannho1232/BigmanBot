@@ -9,11 +9,13 @@ import {
   type DragDropTarget,
   type DragHudState,
 } from "./VirtualOfficeSceneHud";
+import type { OfficeStatusFilter } from "./VirtualOfficeGuideBar";
 import { t } from "@/lib/i18n";
 import {
   deskFocusCamera,
   kpiWallCamera,
   meetingTableCamera,
+  zoneFocusCamera,
   type OfficeBotInput,
   type OfficeCameraPose,
   type OfficePlan,
@@ -42,6 +44,7 @@ import {
   type AnimatedConversationRing,
   type AnimatedHandoffPacket,
 } from "@/lib/virtual-office-rigs";
+import { getOfficePalette } from "@/lib/virtual-office-theme";
 
 export { OFFICE_BOT_DRAG_MIME };
 export type OfficeLightingMode = "auto" | "day" | "night";
@@ -51,15 +54,18 @@ export interface VirtualOfficeSceneProps<T extends OfficeBotInput> {
   kpi: OfficeKpiSummary;
   botDisplayNames: Readonly<Record<string, string>>;
   selectedBotId: string | null;
+  statusFilter?: OfficeStatusFilter;
   lightingMode: OfficeLightingMode;
   resetNonce: number;
   kpiFocusNonce: number;
   meetingFocusNonce?: number;
   roundtableAttendeeCount?: number;
   focusRequest: { botId: string; nonce: number } | null;
+  zoneFocusRequest?: { zoneKey: string; nonce: number } | null;
   canManage?: boolean;
   onSelectBot: (botId: string | null) => void;
   onOpenBotChat: (bot: T) => void;
+  onFocusZone?: (zoneKey: string) => void;
   onPairBots?: (sourceBotId: string, targetBotId: string) => void;
   onMoveBotToSection?: (botId: string, targetSectionKey: string, targetSectionName: string) => void;
   onSelectMeetingTable?: () => void;
@@ -72,15 +78,18 @@ export function VirtualOfficeScene<T extends OfficeBotInput>({
   kpi,
   botDisplayNames,
   selectedBotId,
+  statusFilter = "all",
   lightingMode,
   resetNonce,
   kpiFocusNonce,
   meetingFocusNonce = 0,
   roundtableAttendeeCount = 0,
   focusRequest,
+  zoneFocusRequest = null,
   canManage = false,
   onSelectBot,
   onOpenBotChat,
+  onFocusZone,
   onPairBots,
   onMoveBotToSection,
   onSelectMeetingTable,
@@ -115,6 +124,7 @@ export function VirtualOfficeScene<T extends OfficeBotInput>({
   const appliedKpiFocusNonceRef = useRef(0);
   const appliedMeetingFocusNonceRef = useRef(0);
   const appliedFocusNonceRef = useRef(0);
+  const appliedZoneFocusNonceRef = useRef(0);
   const externalDropHandlerRef = useRef<{
     preview: (sourceBotId: string, clientX: number, clientY: number) => void;
     commit: (sourceBotId: string, clientX: number, clientY: number) => void;
@@ -154,6 +164,8 @@ export function VirtualOfficeScene<T extends OfficeBotInput>({
   }, []);
 
   const isNight = lightingMode === "night" || (lightingMode === "auto" && systemDark);
+  const isNightRef = useRef(isNight);
+  isNightRef.current = isNight;
 
   const stepCameraOrbit = useCallback((deltaAzimuth: number, deltaPolar: number, zoomFactor = 1) => {
     const camera = cameraRef.current;
@@ -218,8 +230,8 @@ export function VirtualOfficeScene<T extends OfficeBotInput>({
     renderer.shadowMap.enabled = !denseInitial;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.06;
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    renderer.toneMappingExposure = getOfficePalette(isNightRef.current).exposure;
     host.appendChild(renderer.domElement);
     rendererRef.current = renderer;
 
@@ -272,13 +284,18 @@ export function VirtualOfficeScene<T extends OfficeBotInput>({
     controls.update();
     controlsRef.current = controls;
 
-    const cancelGoal = () => {
+    const cancelGoal = (event?: Event) => {
+      const target = event?.target as HTMLElement | null | undefined;
+      if (target?.closest?.("[data-office-camera-controls], [data-office-zone-label], [data-office-meeting-badge]")) {
+        return;
+      }
       if (cameraGoalRef.current) {
         cameraGoalRef.current = null;
         syncControlsPose(controls, camera);
       }
     };
-    controls.addEventListener("start", cancelGoal);
+    const cancelControlsGoal = () => cancelGoal();
+    controls.addEventListener("start", cancelControlsGoal);
     container.addEventListener("wheel", cancelGoal, { passive: true });
     container.addEventListener("pointerdown", cancelGoal);
     container.addEventListener("touchstart", cancelGoal, { passive: true });
@@ -641,6 +658,7 @@ export function VirtualOfficeScene<T extends OfficeBotInput>({
         dt,
         elapsed,
         redrawScreens,
+        isNight: isNightRef.current,
       });
 
       if (activeDrag && activeDrag.movedBeyondThreshold) {
@@ -680,9 +698,9 @@ export function VirtualOfficeScene<T extends OfficeBotInput>({
         for (const zone of currentPlan.zones) {
           const el = zoneLabelRefs.current.get(zone.key || "__general__");
           if (!el) continue;
-          projected.set(zone.x - zone.width / 2 + 0.45, 0.18, zone.z + zone.depth / 2 - 0.25).project(camera);
+          projected.set(zone.x, 0.22, zone.z + zone.depth / 2 + 0.12).project(camera);
           if (projected.z > 1 || projected.z < -1) {
-            syncPinPosition(el, false, 0, 0, "translate(0, -50%)");
+            syncPinPosition(el, false, 0, 0, "translate(-50%, -50%)");
             continue;
           }
           syncPinPosition(
@@ -690,7 +708,7 @@ export function VirtualOfficeScene<T extends OfficeBotInput>({
             true,
             (projected.x * 0.5 + 0.5) * canvasW,
             (-projected.y * 0.5 + 0.5) * canvasH,
-            "translate(0, -50%)",
+            "translate(-50%, -50%)",
           );
         }
 
@@ -718,7 +736,7 @@ export function VirtualOfficeScene<T extends OfficeBotInput>({
     return () => {
       window.cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
-      controls.removeEventListener("start", cancelGoal);
+      controls.removeEventListener("start", cancelControlsGoal);
       container.removeEventListener("wheel", cancelGoal);
       container.removeEventListener("pointerdown", cancelGoal);
       container.removeEventListener("touchstart", cancelGoal);
@@ -790,6 +808,13 @@ export function VirtualOfficeScene<T extends OfficeBotInput>({
   }, [focusRequest]);
 
   useEffect(() => {
+    if (!zoneFocusRequest || zoneFocusRequest.nonce === appliedZoneFocusNonceRef.current) return;
+    appliedZoneFocusNonceRef.current = zoneFocusRequest.nonce;
+    const zone = planRef.current.zones.find((item) => item.key === zoneFocusRequest.zoneKey);
+    if (zone) cameraGoalRef.current = zoneFocusCamera(zone);
+  }, [zoneFocusRequest]);
+
+  useEffect(() => {
     const scene = sceneRef.current;
     const worldGroup = worldGroupRef.current;
     if (!scene || !worldGroup) return;
@@ -799,6 +824,7 @@ export function VirtualOfficeScene<T extends OfficeBotInput>({
     if (rendererRef.current) {
       rendererRef.current.shadowMap.enabled = !dense;
       rendererRef.current.setPixelRatio(dense ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
+      rendererRef.current.toneMappingExposure = getOfficePalette(isNight).exposure;
     }
     const maxSpan = Math.max(currentPlan.floor.width, currentPlan.floor.depth);
     if (cameraRef.current) {
@@ -836,15 +862,15 @@ export function VirtualOfficeScene<T extends OfficeBotInput>({
   useEffect(() => {
     const kpiRig = kpiWallRef.current;
     if (!kpiRig) return;
-    const signature = `${kpi.health}:${kpi.alertCount}:${kpi.utilizationPct}:${kpi.activeBots}:${kpi.totalBots}:${kpi.totalTurns}:${kpi.completedThreads}:${kpi.openThreads}:${kpi.routineSuccessPct}:${kpi.totalTokens}:${kpi.totalCostUsd}`;
+    const signature = `${isNight ? 1 : 0}:${kpi.health}:${kpi.alertCount}:${kpi.utilizationPct}:${kpi.activeBots}:${kpi.totalBots}:${kpi.totalTurns}:${kpi.completedThreads}:${kpi.openThreads}:${kpi.routineSuccessPct}:${kpi.totalTokens}:${kpi.totalCostUsd}`;
     if (lastKpiSignatureRef.current === signature) return;
     lastKpiSignatureRef.current = signature;
-    drawKpiWallBoard(kpiRig.canvas, kpi);
+    drawKpiWallBoard(kpiRig.canvas, kpi, isNight);
     kpiRig.texture.needsUpdate = true;
     kpiRig.beaconMat.color.setHex(
       kpi.health === "critical" ? 0xef4444 : kpi.health === "attention" ? 0xf59e0b : 0x10b981,
     );
-  }, [kpi]);
+  }, [kpi, isNight]);
 
   useEffect(() => {
     const deskByBotId = new Map(plan.desks.map((item) => [item.bot.id, item]));
@@ -907,6 +933,7 @@ export function VirtualOfficeScene<T extends OfficeBotInput>({
         plan={plan}
         botDisplayNames={botDisplayNames}
         selectedBotId={selectedBotId}
+        statusFilter={statusFilter}
         roundtableAttendeeCount={roundtableAttendeeCount}
         canManage={canManage}
         dragHud={dragHud}
@@ -914,7 +941,19 @@ export function VirtualOfficeScene<T extends OfficeBotInput>({
         zoneLabelRefs={zoneLabelRefs}
         meetingBadgeRef={meetingBadgeRef}
         onSelectBot={onSelectBot}
-        onSelectMeetingTable={onSelectMeetingTable}
+        onFocusZone={(zoneKey) => {
+          const zone = planRef.current.zones.find((item) => item.key === zoneKey);
+          if (zone) cameraGoalRef.current = zoneFocusCamera(zone);
+          onFocusZone?.(zoneKey);
+        }}
+        onFocusKpiWall={() => {
+          cameraGoalRef.current = kpiWallCamera(planRef.current.floor);
+          onSelectKpiWall?.();
+        }}
+        onSelectMeetingTable={() => {
+          cameraGoalRef.current = meetingTableCamera(planRef.current.meetingTable);
+          onSelectMeetingTable?.();
+        }}
         onCameraStep={stepCameraOrbit}
         onResetCamera={() => {
           onSelectBot(null);

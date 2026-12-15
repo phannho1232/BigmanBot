@@ -7,6 +7,7 @@ import {
   formatUsdAmount,
   type OfficeKpiSummary,
 } from "@/lib/virtual-office-kpi";
+import { getOfficePalette } from "@/lib/virtual-office-theme";
 
 export interface KpiWallRig {
   canvas: HTMLCanvasElement;
@@ -20,98 +21,120 @@ export function drawProceduralMonitorScreen(
   screenState: OfficeDesk["screenState"],
   workAction: OfficeWorkAction,
   tick: number,
+  isNight = false,
 ) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   const w = canvas.width;
   const h = canvas.height;
 
-  ctx.fillStyle = screenState === "off" ? "#0b0f17" : "#0f172a";
-  ctx.fillRect(0, 0, w, h);
-
   if (screenState === "off") {
-    ctx.fillStyle = "rgba(148, 163, 184, 0.14)";
+    ctx.fillStyle = isNight ? "#0f172a" : "#334155";
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = "rgba(226, 232, 240, 0.25)";
     ctx.beginPath();
-    ctx.arc(w / 2, h / 2, 14, 0, Math.PI * 2);
+    ctx.arc(w / 2, h / 2, 13, 0, Math.PI * 2);
     ctx.fill();
     return;
   }
 
-  ctx.fillStyle = "#1e293b";
+  ctx.fillStyle = isNight ? "#16243d" : "#f8fafc";
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.fillStyle = isNight ? "#243554" : "#e2e8f0";
   ctx.fillRect(0, 0, w, 22);
   const dots = ["#ef4444", "#f59e0b", "#10b981"];
   dots.forEach((color, idx) => {
     ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.arc(14 + idx * 12, 11, 3.5, 0, Math.PI * 2);
+    ctx.arc(14 + idx * 12, 11, 3.6, 0, Math.PI * 2);
     ctx.fill();
   });
 
   if (workAction === "waiting") {
-    ctx.fillStyle = "rgba(245, 158, 11, 0.18)";
-    ctx.fillRect(22, 38, w - 44, h - 60);
+    ctx.fillStyle = "#fffbeb";
+    ctx.fillRect(0, 22, w, h - 22);
+    ctx.fillStyle = "#fef3c7";
+    ctx.fillRect(16, 32, w - 32, h - 46);
     ctx.strokeStyle = "#f59e0b";
-    ctx.lineWidth = 3;
-    ctx.strokeRect(22, 38, w - 44, h - 60);
-    ctx.fillStyle = "#fbbf24";
-    ctx.fillRect(40, 56, w * 0.48, 10);
-    ctx.fillStyle = "rgba(254, 243, 199, 0.7)";
-    ctx.fillRect(40, 76, w * 0.62, 8);
-    ctx.fillRect(40, 92, w * 0.38, 8);
+    ctx.lineWidth = 3.5;
+    ctx.strokeRect(16, 32, w - 32, h - 46);
+
+    ctx.fillStyle = "#f59e0b";
+    ctx.beginPath();
+    ctx.arc(42, 60, 13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(40, 52, 4, 9);
+    ctx.fillRect(40, 64, 4, 4);
+
+    ctx.fillStyle = "#92400e";
+    ctx.fillRect(64, 50, w * 0.44, 10);
+    ctx.fillStyle = "#d97706";
+    ctx.fillRect(64, 68, w * 0.34, 7);
+
+    ctx.fillStyle = "#10b981";
+    ctx.fillRect(30, h - 40, w * 0.36, 16);
+    ctx.fillStyle = "#e2e8f0";
+    ctx.fillRect(30 + w * 0.42, h - 40, w * 0.24, 16);
     return;
   }
 
   if (screenState === "starting") {
-    const barW = w * 0.56;
+    const barW = w * 0.6;
     const x0 = (w - barW) / 2;
     const progress = (tick * 0.45) % 1;
-    ctx.fillStyle = "rgba(148, 163, 184, 0.2)";
-    ctx.fillRect(x0, h / 2 - 5, barW, 10);
+    ctx.fillStyle = isNight ? "rgba(148, 163, 184, 0.24)" : "#cbd5e1";
+    ctx.fillRect(x0, h / 2 - 5, barW, 11);
     ctx.fillStyle = accentHex;
-    ctx.fillRect(x0, h / 2 - 5, barW * (0.25 + 0.75 * progress), 10);
+    ctx.fillRect(x0, h / 2 - 5, barW * (0.25 + 0.75 * progress), 11);
     return;
   }
 
   if (workAction === "terminal") {
-    ctx.fillStyle = "#050b14";
-    ctx.fillRect(10, 28, w - 20, h - 38);
+    ctx.fillStyle = "#0f172a";
+    ctx.fillRect(8, 28, w - 16, h - 36);
     const scroll = Math.floor(tick * 4);
     for (let row = 0; row < 7; row++) {
       const y = 36 + row * 16;
-      ctx.fillStyle = row % 3 === 0 ? "#22c55e" : "#94a3b8";
-      ctx.fillRect(20, y, 14, 7);
-      const ratio = 0.28 + (((row * 7 + scroll) % 9) * 0.06);
-      ctx.fillStyle = row === 6 ? "#38bdf8" : "rgba(74, 222, 128, 0.78)";
-      ctx.fillRect(42, y, (w - 66) * ratio, 7);
+      ctx.fillStyle = row % 3 === 0 ? "#4ade80" : "#38bdf8";
+      ctx.fillRect(18, y, 14, 7);
+      const ratio = 0.3 + (((row * 7 + scroll) % 9) * 0.06);
+      ctx.fillStyle = row === 6 ? "#fde047" : "#86efac";
+      ctx.fillRect(40, y, (w - 62) * ratio, 7);
     }
     return;
   }
 
   if (workAction === "researching") {
-    ctx.fillStyle = "#f8fafc";
-    ctx.fillRect(16, 30, w - 32, h - 42);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(10, 28, w - 20, h - 36);
     ctx.fillStyle = accentHex;
-    ctx.fillRect(28, 42, w * 0.44, 12);
-    ctx.fillStyle = "#cbd5e1";
+    ctx.fillRect(22, 38, w * 0.48, 12);
+    ctx.fillStyle = "#94a3b8";
     for (let row = 0; row < 4; row++) {
-      ctx.fillRect(28, 64 + row * 15, w * (row % 2 === 0 ? 0.52 : 0.4), 7);
+      ctx.fillRect(22, 60 + row * 15, w * (row % 2 === 0 ? 0.5 : 0.38), 7);
     }
-    ctx.fillStyle = "rgba(56, 189, 248, 0.35)";
-    ctx.fillRect(w - 96, 62, 64, 62);
+    ctx.fillStyle = "#bae6fd";
+    ctx.fillRect(w - 92, 58, 66, 66);
+    ctx.fillStyle = "#0284c7";
+    ctx.fillRect(w - 82, 70, 46, 10);
+    ctx.fillStyle = "#38bdf8";
+    ctx.fillRect(w - 82, 88, 36, 26);
     return;
   }
 
   if (workAction === "thinking") {
-    ctx.fillStyle = "#0f172a";
-    ctx.fillRect(12, 28, w - 24, h - 38);
+    ctx.fillStyle = isNight ? "#172540" : "#f5f3ff";
+    ctx.fillRect(8, 26, w - 16, h - 34);
     const nodes: Array<[number, number]> = [
-      [w * 0.28, h * 0.46],
-      [w * 0.54, h * 0.36],
-      [w * 0.54, h * 0.68],
-      [w * 0.78, h * 0.52],
+      [w * 0.26, h * 0.5],
+      [w * 0.54, h * 0.38],
+      [w * 0.54, h * 0.72],
+      [w * 0.78, h * 0.54],
     ];
-    ctx.strokeStyle = "rgba(148, 163, 184, 0.5)";
-    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = isNight ? "rgba(196, 181, 253, 0.65)" : "#a78bfa";
+    ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(nodes[0]![0], nodes[0]![1]);
     ctx.lineTo(nodes[1]![0], nodes[1]![1]);
@@ -121,8 +144,8 @@ export function drawProceduralMonitorScreen(
     ctx.lineTo(nodes[3]![0], nodes[3]![1]);
     ctx.stroke();
     nodes.forEach(([nx, ny], idx) => {
-      const pulse = 10 + Math.sin(tick * 3.2 + idx) * 2.5;
-      ctx.fillStyle = idx === Math.floor(tick * 1.5) % nodes.length ? "#fbbf24" : accentHex;
+      const pulse = 11 + Math.sin(tick * 3.2 + idx) * 2.5;
+      ctx.fillStyle = idx === Math.floor(tick * 1.5) % nodes.length ? "#f59e0b" : accentHex;
       ctx.beginPath();
       ctx.arc(nx, ny, pulse, 0, Math.PI * 2);
       ctx.fill();
@@ -131,34 +154,60 @@ export function drawProceduralMonitorScreen(
   }
 
   if (workAction === "coding" || workAction === "replying" || workAction === "screen" || screenState === "working") {
-    ctx.fillStyle = "rgba(30, 41, 59, 0.85)";
-    ctx.fillRect(14, 30, 52, h - 42);
-    const widths = [0.58, 0.42, 0.68, 0.35, 0.52, 0.61, 0.46];
+    ctx.fillStyle = isNight ? "#12213d" : "#ffffff";
+    ctx.fillRect(8, 26, w - 16, h - 34);
+    ctx.fillStyle = isNight ? "#1e3357" : "#eef6ff";
+    ctx.fillRect(12, 30, 50, h - 42);
+    ctx.fillStyle = "#10b981";
+    ctx.fillRect(w - 54, 7, 38, 8);
+
+    const widths = [0.62, 0.46, 0.72, 0.4, 0.56, 0.66, 0.5];
     const scroll = Math.floor(tick * 2.8);
     for (let row = 0; row < 6; row++) {
-      const y = 36 + row * 17;
+      const y = 38 + row * 17;
       const lineRatio = widths[(row + scroll) % widths.length]!;
-      ctx.fillStyle = row % 3 === 0 ? accentHex : row % 2 === 0 ? "#38bdf8" : "rgba(226, 232, 240, 0.65)";
-      ctx.fillRect(78, y, (w - 98) * lineRatio, 8);
+      ctx.fillStyle = row % 3 === 0
+        ? accentHex
+        : row % 2 === 0
+          ? "#0ea5e9"
+          : (isNight ? "#e2e8f0" : "#64748b");
+      ctx.fillRect(70, y, (w - 90) * lineRatio, 8);
     }
     if (Math.floor(tick * 3.8) % 2 === 0) {
       ctx.fillStyle = "#10b981";
-      ctx.fillRect(78, 36 + 5 * 17, 10, 9);
+      ctx.fillRect(70, 38 + 5 * 17, 11, 9);
     }
     return;
   }
 
   const gradient = ctx.createLinearGradient(0, 22, w, h);
-  gradient.addColorStop(0, "#0f172a");
-  gradient.addColorStop(1, "#1e293b");
+  if (isNight) {
+    gradient.addColorStop(0, "#1d3559");
+    gradient.addColorStop(1, "#2c4c7c");
+  } else {
+    gradient.addColorStop(0, "#e0f2fe");
+    gradient.addColorStop(0.55, "#f0f9ff");
+    gradient.addColorStop(1, "#fef9c3");
+  }
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 22, w, h - 22);
+
   ctx.fillStyle = accentHex;
-  ctx.globalAlpha = 0.35;
+  ctx.globalAlpha = isNight ? 0.48 : 0.32;
   ctx.beginPath();
-  ctx.arc(w / 2, h / 2 + 8, 28, 0, Math.PI * 2);
+  ctx.arc(w / 2, h / 2 + 4, 28, 0, Math.PI * 2);
   ctx.fill();
   ctx.globalAlpha = 1;
+
+  ctx.fillStyle = accentHex;
+  ctx.beginPath();
+  ctx.arc(w / 2, h / 2 + 4, 13, 0, Math.PI * 2);
+  ctx.fill();
+
+  const dockW = w * 0.48;
+  const dockX = (w - dockW) / 2;
+  ctx.fillStyle = isNight ? "rgba(255, 255, 255, 0.16)" : "rgba(255, 255, 255, 0.85)";
+  ctx.fillRect(dockX, h - 22, dockW, 12);
 }
 
 export function drawImageCover(canvas: HTMLCanvasElement, image: HTMLImageElement) {
@@ -189,21 +238,31 @@ function drawRoundedRect(
   ctx.roundRect(x, y, w, h, r);
 }
 
-export function drawKpiWallBoard(canvas: HTMLCanvasElement, kpi: OfficeKpiSummary) {
+export function drawKpiWallBoard(
+  canvas: HTMLCanvasElement,
+  kpi: OfficeKpiSummary,
+  isNight = false,
+) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   const w = canvas.width;
   const h = canvas.height;
 
   const bg = ctx.createLinearGradient(0, 0, w, h);
-  bg.addColorStop(0, "#060d1b");
-  bg.addColorStop(0.55, "#0b172a");
-  bg.addColorStop(1, "#091224");
+  if (isNight) {
+    bg.addColorStop(0, "#112240");
+    bg.addColorStop(0.55, "#193058");
+    bg.addColorStop(1, "#142747");
+  } else {
+    bg.addColorStop(0, "#ffffff");
+    bg.addColorStop(0.55, "#f0f9ff");
+    bg.addColorStop(1, "#fefce8");
+  }
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
-  ctx.strokeStyle = "rgba(56, 189, 248, 0.16)";
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = isNight ? "rgba(56, 189, 248, 0.34)" : "#93c5fd";
+  ctx.lineWidth = 4;
   ctx.strokeRect(10, 10, w - 20, h - 20);
 
   const statusHex = kpi.health === "critical" ? "#ef4444" : kpi.health === "attention" ? "#f59e0b" : "#10b981";
@@ -215,28 +274,34 @@ export function drawKpiWallBoard(canvas: HTMLCanvasElement, kpi: OfficeKpiSummar
 
   ctx.fillStyle = statusHex;
   ctx.beginPath();
-  ctx.arc(40, 44, 9, 0, Math.PI * 2);
+  ctx.arc(40, 44, 10, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.font = "700 26px system-ui, -apple-system, sans-serif";
-  ctx.fillStyle = "#f8fafc";
+  ctx.font = "700 28px system-ui, -apple-system, sans-serif";
+  ctx.fillStyle = isNight ? "#f8fafc" : "#0f172a";
   ctx.textBaseline = "middle";
-  ctx.fillText(t("office3d.kpi.wallTitle"), 62, 44);
+  ctx.fillText(t("office3d.kpi.wallTitle"), 64, 44);
 
-  ctx.font = "600 18px system-ui, -apple-system, sans-serif";
-  const badgeW = Math.min(320, ctx.measureText(statusText).width + 36);
-  drawRoundedRect(ctx, w - badgeW - 28, 24, badgeW, 38, 19);
+  ctx.font = "700 18px system-ui, -apple-system, sans-serif";
+  const badgeW = Math.min(340, ctx.measureText(statusText).width + 40);
+  drawRoundedRect(ctx, w - badgeW - 28, 24, badgeW, 40, 20);
   ctx.fillStyle = kpi.health === "critical"
-    ? "rgba(239, 68, 68, 0.22)"
+    ? (isNight ? "rgba(239, 68, 68, 0.25)" : "#fee2e2")
     : kpi.health === "attention"
-      ? "rgba(245, 158, 11, 0.22)"
-      : "rgba(16, 185, 129, 0.2)";
+      ? (isNight ? "rgba(245, 158, 11, 0.25)" : "#fef3c7")
+      : (isNight ? "rgba(16, 185, 129, 0.24)" : "#d1fae5");
   ctx.fill();
   ctx.strokeStyle = statusHex;
   ctx.lineWidth = 2;
   ctx.stroke();
-  ctx.fillStyle = statusHex;
-  ctx.fillText(statusText, w - badgeW - 10, 43);
+  ctx.fillStyle = isNight
+    ? statusHex
+    : kpi.health === "critical"
+      ? "#b91c1c"
+      : kpi.health === "attention"
+        ? "#b45309"
+        : "#047857";
+  ctx.fillText(statusText, w - badgeW - 10, 44);
 
   const cards = [
     {
@@ -250,7 +315,7 @@ export function drawKpiWallBoard(canvas: HTMLCanvasElement, kpi: OfficeKpiSummar
       label: t("office3d.kpi.throughput"),
       value: t("office3d.kpi.throughputValue", { turns: formatCompactNumber(kpi.totalTurns) }),
       sub: t("office3d.kpi.throughputSub", { done: kpi.completedThreads, open: kpi.openThreads }),
-      accent: "#38bdf8",
+      accent: "#2563eb",
       barRatio: kpi.completedThreads + kpi.openThreads > 0
         ? kpi.completedThreads / (kpi.completedThreads + kpi.openThreads)
         : 0,
@@ -269,7 +334,7 @@ export function drawKpiWallBoard(canvas: HTMLCanvasElement, kpi: OfficeKpiSummar
           total: kpi.weekRunsTotal,
         })
         : t("office3d.kpi.routinesNone"),
-      accent: kpi.problemRoutineRuns > 0 ? "#ef4444" : "#a855f7",
+      accent: kpi.problemRoutineRuns > 0 ? "#ef4444" : "#8b5cf6",
       barRatio: kpi.routineSuccessPct !== null ? kpi.routineSuccessPct / 100 : (kpi.enabledRoutines > 0 ? 0.5 : 0),
     },
     {
@@ -279,7 +344,7 @@ export function drawKpiWallBoard(canvas: HTMLCanvasElement, kpi: OfficeKpiSummar
         cache: kpi.cacheHitPct,
         cost: kpi.hasReportedCost ? formatUsdAmount(kpi.totalCostUsd) : t("office3d.kpi.costUnreported"),
       }),
-      accent: kpi.budgetUsedPct !== null && kpi.budgetUsedPct >= kpi.budgetWarnPct ? "#f59e0b" : "#22d3ee",
+      accent: kpi.budgetUsedPct !== null && kpi.budgetUsedPct >= kpi.budgetWarnPct ? "#f59e0b" : "#0ea5e9",
       barRatio: kpi.budgetUsedPct !== null ? Math.min(1, kpi.budgetUsedPct / 100) : kpi.cacheHitPct / 100,
     },
   ];
@@ -293,49 +358,50 @@ export function drawKpiWallBoard(canvas: HTMLCanvasElement, kpi: OfficeKpiSummar
   cards.forEach((card, idx) => {
     const cx = padX + idx * (cardW + gap);
     drawRoundedRect(ctx, cx, cardY, cardW, cardH, 16);
-    ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+    ctx.fillStyle = isNight ? "rgba(30, 50, 86, 0.92)" : "#ffffff";
     ctx.fill();
-    ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = isNight ? "rgba(148, 163, 184, 0.34)" : "#bfdbfe";
+    ctx.lineWidth = 2.5;
     ctx.stroke();
 
+    drawRoundedRect(ctx, cx + 16, cardY + 14, cardW - 32, 8, 4);
     ctx.fillStyle = card.accent;
-    ctx.fillRect(cx + 16, cardY + 18, 28, 5);
+    ctx.fill();
 
-    ctx.font = "600 17px system-ui, -apple-system, sans-serif";
-    ctx.fillStyle = "#94a3b8";
+    ctx.font = "700 18px system-ui, -apple-system, sans-serif";
+    ctx.fillStyle = isNight ? "#cbd5e1" : "#334155";
     ctx.fillText(card.label, cx + 16, cardY + 46, cardW - 32);
 
-    ctx.font = "800 42px system-ui, -apple-system, sans-serif";
-    ctx.fillStyle = "#f8fafc";
+    ctx.font = "800 46px system-ui, -apple-system, sans-serif";
+    ctx.fillStyle = isNight ? "#ffffff" : "#0f172a";
     ctx.fillText(card.value, cx + 16, cardY + 96, cardW - 32);
 
-    ctx.font = "500 15px system-ui, -apple-system, sans-serif";
-    ctx.fillStyle = "#cbd5e1";
+    ctx.font = "600 15px system-ui, -apple-system, sans-serif";
+    ctx.fillStyle = isNight ? "#cbd5e1" : "#334155";
     ctx.fillText(card.sub, cx + 16, cardY + 134, cardW - 32);
 
-    drawRoundedRect(ctx, cx + 16, cardY + 154, cardW - 32, 8, 4);
-    ctx.fillStyle = "rgba(51, 65, 85, 0.85)";
+    drawRoundedRect(ctx, cx + 16, cardY + 153, cardW - 32, 9, 4.5);
+    ctx.fillStyle = isNight ? "rgba(71, 85, 105, 0.85)" : "#e2e8f0";
     ctx.fill();
     const fillW = Math.max(0, Math.min(1, card.barRatio)) * (cardW - 32);
     if (fillW > 2) {
-      drawRoundedRect(ctx, cx + 16, cardY + 154, fillW, 8, 4);
+      drawRoundedRect(ctx, cx + 16, cardY + 153, fillW, 9, 4.5);
       ctx.fillStyle = card.accent;
       ctx.fill();
     }
   });
 
-  const deptY = 282;
+  const deptY = 280;
   const deptH = h - deptY - 24;
   drawRoundedRect(ctx, padX, deptY, w - padX * 2, deptH, 16);
-  ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
+  ctx.fillStyle = isNight ? "rgba(25, 42, 72, 0.88)" : "#ffffff";
   ctx.fill();
-  ctx.strokeStyle = "rgba(148, 163, 184, 0.18)";
-  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = isNight ? "rgba(148, 163, 184, 0.24)" : "#dbe4f0";
+  ctx.lineWidth = 2;
   ctx.stroke();
 
   ctx.font = "700 17px system-ui, -apple-system, sans-serif";
-  ctx.fillStyle = "#e2e8f0";
+  ctx.fillStyle = isNight ? "#f1f5f9" : "#1e293b";
   ctx.fillText(t("office3d.kpi.departmentsTitle"), padX + 18, deptY + 26);
 
   const visibleDepts = kpi.departments.slice(0, 4);
@@ -349,15 +415,15 @@ export function drawKpiWallBoard(canvas: HTMLCanvasElement, kpi: OfficeKpiSummar
       const dy = deptY + 52;
       ctx.fillStyle = dept.accentHex;
       ctx.beginPath();
-      ctx.arc(dx + 7, dy + 2, 6, 0, Math.PI * 2);
+      ctx.arc(dx + 7, dy + 2, 7, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.font = "700 17px system-ui, -apple-system, sans-serif";
-      ctx.fillStyle = "#f8fafc";
-      ctx.fillText(dept.name, dx + 20, dy + 2, colW - 24);
+      ctx.fillStyle = isNight ? "#ffffff" : "#0f172a";
+      ctx.fillText(dept.name, dx + 22, dy + 2, colW - 26);
 
-      ctx.font = "500 14px system-ui, -apple-system, sans-serif";
-      ctx.fillStyle = "#94a3b8";
+      ctx.font = "600 14px system-ui, -apple-system, sans-serif";
+      ctx.fillStyle = isNight ? "#cbd5e1" : "#475569";
       ctx.fillText(
         t("office3d.kpi.deptStats", {
           active: dept.activeBots,
@@ -370,15 +436,15 @@ export function drawKpiWallBoard(canvas: HTMLCanvasElement, kpi: OfficeKpiSummar
         colW,
       );
 
-      drawRoundedRect(ctx, dx, dy + 48, colW, 10, 5);
-      ctx.fillStyle = "rgba(51, 65, 85, 0.85)";
+      drawRoundedRect(ctx, dx, dy + 48, colW, 11, 5.5);
+      ctx.fillStyle = isNight ? "rgba(71, 85, 105, 0.85)" : "#e2e8f0";
       ctx.fill();
       const ratio = dept.totalTokens > 0
-        ? Math.max(0.12, dept.totalTokens / maxTokens)
+        ? Math.max(0.14, dept.totalTokens / maxTokens)
         : dept.activityPct / 100;
       const barW = Math.max(0, Math.min(1, ratio)) * colW;
       if (barW > 2) {
-        drawRoundedRect(ctx, dx, dy + 48, barW, 10, 5);
+        drawRoundedRect(ctx, dx, dy + 48, barW, 11, 5.5);
         ctx.fillStyle = dept.accentHex;
         ctx.fill();
       }
@@ -391,15 +457,21 @@ export function buildKpiWallGroup(
   frontZ: number,
   boardWidth: number,
   kpi: OfficeKpiSummary,
+  isNight = false,
 ): { group: THREE.Group; rig: KpiWallRig } {
+  const palette = getOfficePalette(isNight);
   const group = new THREE.Group();
   group.position.set(centerX, 0, frontZ);
   group.userData.kpiWall = true;
 
-  const boardHeight = 2.05;
-  const centerY = 1.66;
+  const boardHeight = 2.08;
+  const centerY = 1.68;
 
-  const stanchionMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.55 });
+  const stanchionMat = new THREE.MeshStandardMaterial({
+    color: palette.kpiPost,
+    roughness: 0.4,
+    metalness: 0.35,
+  });
   for (const sx of [-boardWidth * 0.36, boardWidth * 0.36]) {
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.11, centerY + boardHeight * 0.42, 0.11), stanchionMat);
     post.position.set(sx, (centerY + boardHeight * 0.42) / 2, -0.04);
@@ -408,8 +480,8 @@ export function buildKpiWallGroup(
   }
 
   const frame = new THREE.Mesh(
-    new THREE.BoxGeometry(boardWidth + 0.18, boardHeight + 0.18, 0.1),
-    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.36, metalness: 0.48 }),
+    new THREE.BoxGeometry(boardWidth + 0.2, boardHeight + 0.2, 0.1),
+    new THREE.MeshStandardMaterial({ color: palette.kpiFrame, roughness: 0.34, metalness: 0.22 }),
   );
   frame.position.set(0, centerY, 0.02);
   frame.castShadow = true;
@@ -420,7 +492,7 @@ export function buildKpiWallGroup(
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
   canvas.height = 432;
-  drawKpiWallBoard(canvas, kpi);
+  drawKpiWallBoard(canvas, kpi, isNight);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -438,10 +510,10 @@ export function buildKpiWallGroup(
     color: kpi.health === "critical" ? 0xef4444 : kpi.health === "attention" ? 0xf59e0b : 0x10b981,
   });
   const beacon = new THREE.Mesh(
-    new THREE.BoxGeometry(boardWidth * 0.72, 0.055, 0.06),
+    new THREE.BoxGeometry(boardWidth * 0.76, 0.065, 0.07),
     beaconMat,
   );
-  beacon.position.set(0, centerY + boardHeight / 2 + 0.09, 0.045);
+  beacon.position.set(0, centerY + boardHeight / 2 + 0.1, 0.045);
   group.add(beacon);
 
   return {
