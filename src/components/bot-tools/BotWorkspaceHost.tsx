@@ -1,6 +1,7 @@
 import { useCallback, useState, type ReactNode } from "react";
-import { BarChart3, Boxes, Calculator, Headset, Users } from "lucide-react";
+import { BarChart3, Boxes, Calculator, Headset, Megaphone, Users } from "lucide-react";
 import {
+  AdsProWorkspace,
   CskhProWorkspace,
   KocProWorkspace,
   PricingProWorkspace,
@@ -98,6 +99,16 @@ export function BotWorkspaceHost({
     );
   }
 
+  if (mode === "tool" && toolView.id === "ads-management") {
+    return (
+      <AdsProWorkspace
+        bot={bot}
+        onSwitchToChat={() => switchMode("chat")}
+        onSendToChat={handleSendToChat}
+      />
+    );
+  }
+
   const ReturnIcon =
     toolView.id === "koc-booking"
       ? Users
@@ -107,7 +118,9 @@ export function BotWorkspaceHost({
           ? BarChart3
           : toolView.id === "customer-care"
             ? Headset
-            : Calculator;
+            : toolView.id === "ads-management"
+              ? Megaphone
+              : Calculator;
   const returnLabel =
     toolView.id === "koc-booking"
       ? "Mở Bảng Book KOC"
@@ -117,7 +130,9 @@ export function BotWorkspaceHost({
           ? "Mở Bảng Báo Cáo"
           : toolView.id === "customer-care"
             ? "Mở Bảng CSKH"
-            : "Mở Bảng định giá";
+            : toolView.id === "ads-management"
+              ? "Mở Bảng Quảng Cáo"
+              : "Mở Bảng định giá";
 
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">

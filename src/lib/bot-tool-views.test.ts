@@ -62,6 +62,49 @@ describe("bot tool view registry", () => {
     });
     expect(cskhShopeeView?.id).toBe("customer-care");
 
+    for (const adsBot of [
+      {
+        name: "Quản Lý Quảng Cáo · TikTok Kangnam",
+        title: "Quản Lý Ads & Đăng Video Gắn Giỏ TikTok Kangnam",
+      },
+      {
+        name: "Quản Lý Quảng Cáo · TikTok Ronas",
+        title: "Quản Lý Ads & Đăng Video Gắn Giỏ TikTok Ronas",
+      },
+      {
+        name: "Quản Lý Quảng Cáo · TikTok Eundan",
+        title: "Quản Lý Ads & Đăng Video Gắn Giỏ TikTok Eundan",
+      },
+      {
+        name: "Quản Lý Quảng Cáo · Shopee Eundan",
+        title: "Quản Lý Shopee Ads, Từ Khóa & Khám Phá Shopee Eundan",
+      },
+    ]) {
+      const adsView = instantBotToolView({ ...adsBot, soul: "Chuyên viên Quản Lý Quảng Cáo" });
+      expect(adsView?.id).toBe("ads-management");
+      expect(adsView?.defaultToTool).toBe(true);
+    }
+
+    for (const excludedBot of [
+      {
+        name: "Khuyến Mãi & Chiến Dịch Sàn",
+        title: "Cài Đặt Voucher, Flash Sale & Chiến Dịch Mega Sale 4 Gian Hàng",
+        soul: "Phối hợp Quản Lý Quảng Cáo",
+      },
+      {
+        name: "Sản Xuất Video AI",
+        title: "Sản Xuất Video Bán Hàng 9:16 Sạch Watermark",
+        soul: "Gửi video cho Quản Lý Quảng Cáo",
+      },
+      {
+        name: "Xào Video",
+        title: "Xào Đổi Hook 3s & Biến Thể Video Bán Hàng",
+        soul: "Phối hợp Quản Lý Quảng Cáo",
+      },
+    ]) {
+      expect(instantBotToolView(excludedBot)).toBeNull();
+    }
+
     expect(
       instantBotToolView({
         name: "Đăng Bài & Kiểm Soát Fanpage",

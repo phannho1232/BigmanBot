@@ -15,14 +15,14 @@ describe("report-engine", () => {
   it("resolves exact sibling bot mentions and platform rules for all 4 shops", () => {
     const kn = detectReportBotContext({ name: "Báo Cáo · TikTok Kangnam" });
     expect(kn.platform).toBe("tiktok");
-    expect(mentionForDept(kn, "ads")).toBe("@Quảng Cáo & Đăng Kênh · TikTok Kangnam");
+    expect(mentionForDept(kn, "ads")).toBe("@Quản Lý Quảng Cáo · TikTok Kangnam");
     expect(mentionForDept(kn, "koc")).toBe("@Book KOC · TikTok Kangnam");
     expect(mentionForDept(kn, "warehouse")).toBe("@Kho Vận · TikTok Kangnam");
     expect(mentionForDept(kn, "cskh")).toBe("@CSKH · TikTok Kangnam");
 
     const sp = detectReportBotContext({ name: "Báo Cáo · Shopee Eundan" });
     expect(sp.platform).toBe("shopee");
-    expect(mentionForDept(sp, "ads")).toBe("@Quảng Cáo · Shopee Eundan");
+    expect(mentionForDept(sp, "ads")).toBe("@Quản Lý Quảng Cáo · Shopee Eundan");
     expect(mentionForDept(sp, "warehouse")).toBe("@Kho Vận · Shopee Eundan");
   });
 

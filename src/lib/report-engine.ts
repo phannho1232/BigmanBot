@@ -126,8 +126,8 @@ export function detectReportBotContext(botMeta: {
     brandLabel = `${platform === "shopee" ? "Shopee" : "TikTok Shop"} · Mỹ phẩm Kangnam`;
     adsBotMention =
       platform === "shopee"
-        ? "@Quảng Cáo · Shopee Kangnam"
-        : "@Quảng Cáo & Đăng Kênh · TikTok Kangnam";
+        ? "@Quản Lý Quảng Cáo · Shopee Kangnam"
+        : "@Quản Lý Quảng Cáo · TikTok Kangnam";
     kocBotMention =
       platform === "shopee" ? "@Book KOC · Shopee Kangnam" : "@Book KOC · TikTok Kangnam";
     warehouseBotMention =
@@ -139,8 +139,8 @@ export function detectReportBotContext(botMeta: {
     brandLabel = `${platform === "shopee" ? "Shopee" : "TikTok Shop"} · Mỹ phẩm Ronas`;
     adsBotMention =
       platform === "shopee"
-        ? "@Quảng Cáo · Shopee Ronas"
-        : "@Quảng Cáo & Đăng Kênh · TikTok Ronas";
+        ? "@Quản Lý Quảng Cáo · Shopee Ronas"
+        : "@Quản Lý Quảng Cáo · TikTok Ronas";
     kocBotMention =
       platform === "shopee" ? "@Book KOC · Shopee Ronas" : "@Book KOC · TikTok Ronas";
     warehouseBotMention =
@@ -152,8 +152,8 @@ export function detectReportBotContext(botMeta: {
     brandLabel = `${platform === "shopee" ? "Shopee" : "TikTok Shop"} · Eundan (TPBVSK)`;
     adsBotMention =
       platform === "shopee"
-        ? "@Quảng Cáo · Shopee Eundan"
-        : "@Quảng Cáo & Đăng Kênh · TikTok Eundan";
+        ? "@Quản Lý Quảng Cáo · Shopee Eundan"
+        : "@Quản Lý Quảng Cáo · TikTok Eundan";
     kocBotMention =
       platform === "shopee" ? "@Book KOC · Shopee Eundan" : "@Book KOC · TikTok Eundan";
     warehouseBotMention =

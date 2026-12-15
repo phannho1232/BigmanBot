@@ -11,22 +11,22 @@ describe("koc-engine", () => {
   it("resolves platform, sibling Ads bot mention, and locked legal firewall for all 4 shops", () => {
     const ttKangnam = detectKocBotContext({ name: "Book KOC · TikTok Kangnam" });
     expect(ttKangnam.platform).toBe("tiktok");
-    expect(ttKangnam.adsBotMention).toBe("@Quảng Cáo & Đăng Kênh · TikTok Kangnam");
+    expect(ttKangnam.adsBotMention).toBe("@Quản Lý Quảng Cáo · TikTok Kangnam");
     expect(ttKangnam.lockedLegalFirewall).toContain("LUẬT MỸ PHẨM");
 
     const ttRonas = detectKocBotContext({ name: "Book KOC · TikTok Ronas" });
     expect(ttRonas.platform).toBe("tiktok");
-    expect(ttRonas.adsBotMention).toBe("@Quảng Cáo & Đăng Kênh · TikTok Ronas");
+    expect(ttRonas.adsBotMention).toBe("@Quản Lý Quảng Cáo · TikTok Ronas");
     expect(ttRonas.lockedLegalFirewall).toContain("LUẬT MỸ PHẨM");
 
     const ttEundan = detectKocBotContext({ name: "Book KOC · TikTok Eundan" });
     expect(ttEundan.platform).toBe("tiktok");
-    expect(ttEundan.adsBotMention).toBe("@Quảng Cáo & Đăng Kênh · TikTok Eundan");
+    expect(ttEundan.adsBotMention).toBe("@Quản Lý Quảng Cáo · TikTok Eundan");
     expect(ttEundan.lockedLegalFirewall).toContain("Thực phẩm này không phải là thuốc");
 
     const spEundan = detectKocBotContext({ name: "Book KOC · Shopee Eundan" });
     expect(spEundan.platform).toBe("shopee");
-    expect(spEundan.adsBotMention).toBe("@Quảng Cáo · Shopee Eundan");
+    expect(spEundan.adsBotMention).toBe("@Quản Lý Quảng Cáo · Shopee Eundan");
     expect(spEundan.lockedLegalFirewall).toContain("Thực phẩm này không phải là thuốc");
   });
 

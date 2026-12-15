@@ -117,6 +117,7 @@ export const KocProWorkspace = lazyScreen("KocProWorkspace", async () => (await 
 export const WarehouseProWorkspace = lazyScreen("WarehouseProWorkspace", async () => (await import("./bot-tools/WarehouseProWorkspace")).WarehouseProWorkspace);
 export const ReportProWorkspace = lazyScreen("ReportProWorkspace", async () => (await import("./bot-tools/ReportProWorkspace")).ReportProWorkspace);
 export const CskhProWorkspace = lazyScreen("CskhProWorkspace", async () => (await import("./bot-tools/CskhProWorkspace")).CskhProWorkspace);
+export const AdsProWorkspace = lazyScreen("AdsProWorkspace", async () => (await import("./bot-tools/AdsProWorkspace")).AdsProWorkspace);
 // Only a Team Cloud has it, so no page fetches it ahead.
 export const TeamFilesPage = lazyScreen("TeamFilesPage", async () => (await import("./team-files/TeamFilesPage")).TeamFilesPage);
 
