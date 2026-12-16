@@ -29,6 +29,8 @@ export const SKINS: readonly Skin[] = [
   { id: "halloween", get name() { return t("i18nExt.g3.skins.halloweenName"); }, get tagline() { return t("i18nExt.g3.skins.halloweenTagline"); } },
   { id: "diwali", get name() { return t("i18nExt.g3.skins.diwaliName"); }, get tagline() { return t("i18nExt.g3.skins.diwaliTagline"); } },
   { id: "aurora", get name() { return t("i18nExt.g3.skins.auroraName"); }, get tagline() { return t("i18nExt.g3.skins.auroraTagline"); } },
+  { id: "classic-daylight", get name() { return t("i18nExt.g3.skins.classicDaylightName"); }, get tagline() { return t("i18nExt.g3.skins.classicDaylightTagline"); } },
+  { id: "classic-midnight", get name() { return t("i18nExt.g3.skins.classicMidnightName"); }, get tagline() { return t("i18nExt.g3.skins.classicMidnightTagline"); } },
 ];
 
 /** "system" follows the OS between the light and dark skins below; anything else pins one skin. */

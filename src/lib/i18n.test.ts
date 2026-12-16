@@ -148,11 +148,15 @@ describe("activePackComplete", () => {
     expect(activePackComplete()).toBe(false);
     setLocale("vi");
     expect(activePackComplete()).toBe(true);
+    locales["zy"] = { ...en };
     locales["zz"] = { "approval.held.native": "x" };
     try {
+      setLocale("zy");
+      expect(activePackComplete()).toBe(true);
       setLocale("zz");
       expect(activePackComplete()).toBe(false);
     } finally {
+      delete locales["zy"];
       delete locales["zz"];
     }
   });

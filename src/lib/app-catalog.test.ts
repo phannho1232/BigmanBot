@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appCategoryLabel, CATEGORY_SECTION_SIZE, catalogSections, connectorDescription, curateVietnamCatalog, inCategory, listedConnection, rankCategories, VIETNAM_BROWSER_APPS, VIETNAM_CURATED_CARDS, withConnectedCards } from "./app-catalog";
+import { appCategoryLabel, CATEGORY_SECTION_SIZE, catalogCategory, catalogSections, connectorDescription, curateVietnamCatalog, inCategory, listedConnection, rankCategories, VIETNAM_BROWSER_APPS, VIETNAM_CURATED_CARDS, withConnectedCards } from "./app-catalog";
 import { loadLocale, setLocale } from "./i18n";
 
 const card = (slug: string, ...categories: string[]) => ({ slug, categories });
@@ -111,5 +111,14 @@ describe("the connected apps the Apps screen counts and shows", () => {
       gmail: { connected: true, accounts: [active("ca_1")] },
     };
     expect(shown([card("gmail")], status)).toEqual({ count: 1, tiles: ["gmail", "notion"] });
+  });
+});
+
+describe("catalogCategory", () => {
+  it("finds the catalog's own name for a category by its first word, or keeps the word", () => {
+    expect(catalogCategory([card("a", "Marketing"), card("b", "marketing automation")], "marketing")).toBe("Marketing");
+    expect(catalogCategory([card("a", "marketing automation"), card("b", "Productivity")], "marketing")).toBe("marketing automation");
+    expect(catalogCategory([card("a", "Marketplace"), card("b", "Productivity")], "marketing")).toBe("marketing");
+    expect(catalogCategory([], "marketing")).toBe("marketing");
   });
 });

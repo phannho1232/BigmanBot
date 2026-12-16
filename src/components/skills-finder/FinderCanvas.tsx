@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type DragEvent, type MouseEvent } from "re
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { imeComposing } from "@/lib/send-key";
 import type { Bot } from "@/state/store";
 import type { WorkspaceSkillItem } from "../../../shared/workspace-skills";
 import { BotAvatar } from "../Avatar";
@@ -72,6 +73,7 @@ function InlineRenameInput({ initial, onCommit, onCancel }: { initial: string; o
       onBlur={() => onCommit(draft.trim())}
       onKeyDown={(e) => {
         e.stopPropagation();
+        if (imeComposing(e.nativeEvent)) return;
         if (e.key === "Enter") { e.preventDefault(); onCommit(draft.trim()); }
         if (e.key === "Escape") { e.preventDefault(); onCancel(); }
       }}
@@ -526,7 +528,7 @@ export function FinderCanvas(props: CanvasProps) {
                               {skill.warnings.length > 0 && <AlertTriangle size={12} className="shrink-0 text-warning" aria-hidden="true" />}
                             </div>
                             {skill.description && (
-                              <div className="truncate text-[11.5px] leading-[15px] text-ink-secondary">{skill.description}</div>
+                              <div className="truncate text-[12px] leading-[15px] text-ink-secondary">{skill.description}</div>
                             )}
                           </div>
                         </div>

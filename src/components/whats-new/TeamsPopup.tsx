@@ -96,7 +96,7 @@ export function TeamsPopup({ action, onStep, onStart, onDone }: {
       <div className="flex min-h-0 flex-col overflow-y-auto">
         <TeamsPicture />
         <div className="flex flex-col px-6 pb-5 pt-5">
-          <p className="text-[12px] font-medium uppercase leading-4 tracking-[0.06em] text-ink-tertiary">{t("whatsNew.eyebrow")}</p>
+          <p className="text-[12px] font-medium leading-4 text-ink-tertiary">{t("whatsNew.eyebrow")}</p>
           <h2 id={TITLE} className="mt-1 text-[19px] font-semibold leading-6 tracking-[-0.012em] text-ink [text-wrap:balance]">{t("teamsNew.title")}</h2>
           <ul className="mt-3 flex flex-col gap-2 text-[14px] leading-5 text-ink">
             {POINTS.map(({ icon: Icon, text }) => <li key={text} className="flex items-start gap-2.5">

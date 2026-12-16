@@ -1,10 +1,10 @@
 {
-  "version": "1.0.17",
+  "version": "1.0.18",
   "writes": 2,
   "reads": 3,
   "published": {
-    "version": "1.0.16",
+    "version": "1.0.17",
     "writes": 2,
-    "reads": 2
+    "reads": 3
   }
 }

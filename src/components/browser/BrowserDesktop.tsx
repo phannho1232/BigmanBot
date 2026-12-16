@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Hand, Keyboard, MoveVertical } from "lucide-react";
 import type RFB from "@novnc/novnc";
-import { openDesktop, socketUrl, typeOnDesktop } from "@/lib/desktop-connection";
+import { loadNoVNC, openDesktop, socketUrl, typeOnDesktop } from "@/lib/desktop-connection";
 import { t } from "@/lib/i18n";
 import { withBrowserScope } from "@/lib/team-browser";
 
@@ -13,6 +13,12 @@ const RETRY_MS = 2_000;
 const SENTINEL = "​";
 const XK_BACKSPACE = 0xff08;
 const XK_RETURN = 0xff0d;
+
+function drive(client: RFB, controlling: boolean): void {
+  client.viewOnly = !controlling;
+  client.resizeSession = controlling;
+  if (controlling) client.focus({ preventScroll: true });
+}
 
 /**
  * A bot's browser window on its Cloud's private display, drawn over the picture view in the same rectangle. The v2
@@ -48,22 +54,26 @@ export function BrowserDesktop({ botId, scope, controlling, label, onUnavailable
   useEffect(() => {
     const controller = new AbortController();
     let retry: ReturnType<typeof setTimeout> | undefined;
-    const socket = new WebSocket(socketUrl(withBrowserScope(`/api/bots/${encodeURIComponent(botId)}/browser/desktop`, Object.fromEntries(new URLSearchParams(scopeKey)))));
-    socket.binaryType = "arraybuffer";
-    socket.addEventListener("close", (event) => {
+    let client: RFB | undefined;
+    // The server speaks first on this socket, so it opens only once noVNC is there to hear it.
+    void loadNoVNC().then((NoVNC) => {
       if (controller.signal.aborted) return;
-      if (event.code === DESKTOP_VIEW_CLOSE.pictures) unavailable.current();
-      else retry = setTimeout(() => setAttempt((value) => value + 1), RETRY_MS);
-    });
-    const client = openDesktop(screen.current!, socket, { signal: controller.signal, events: { connected: () => {}, disconnected: () => {} } });
-    client.viewOnly = !controllingNow.current;
-    client.resizeSession = controllingNow.current;
-    (client as unknown as { touchScrollMode?: boolean }).touchScrollMode = touchModeRef.current === "scroll";
-    rfb.current = client;
+      const socket = new WebSocket(socketUrl(withBrowserScope(`/api/bots/${encodeURIComponent(botId)}/browser/desktop`, Object.fromEntries(new URLSearchParams(scopeKey)))));
+      socket.binaryType = "arraybuffer";
+      socket.addEventListener("close", (event) => {
+        if (controller.signal.aborted) return;
+        if (event.code === DESKTOP_VIEW_CLOSE.pictures) unavailable.current();
+        else retry = setTimeout(() => setAttempt((value) => value + 1), RETRY_MS);
+      });
+      client = openDesktop(NoVNC, screen.current!, socket, { signal: controller.signal, events: { connected: () => {}, disconnected: () => {} } });
+      (client as unknown as { touchScrollMode?: boolean }).touchScrollMode = touchModeRef.current === "scroll";
+      rfb.current = client;
+      drive(client, controllingNow.current);
+    }, () => { if (!controller.signal.aborted) unavailable.current(); });
     return () => {
       controller.abort();
       clearTimeout(retry);
-      client.disconnect();
+      client?.disconnect();
       if (rfb.current === client) rfb.current = null;
     };
   }, [botId, scopeKey, attempt]);
@@ -71,10 +81,8 @@ export function BrowserDesktop({ botId, scope, controlling, label, onUnavailable
   useEffect(() => {
     const client = rfb.current;
     if (!client) return;
-    client.viewOnly = !controlling;
-    client.resizeSession = controlling;
     (client as unknown as { touchScrollMode?: boolean }).touchScrollMode = touchMode === "scroll";
-    if (controlling) client.focus({ preventScroll: true });
+    drive(client, controlling);
   }, [controlling, attempt, touchMode]);
 
   const reset = (field: HTMLTextAreaElement) => {

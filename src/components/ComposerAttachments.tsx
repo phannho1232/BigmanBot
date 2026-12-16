@@ -4,6 +4,8 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import {
   attachmentImageUrl,
+  dataTransferFiles,
+  dataTransferHasFiles,
   intakeFiles,
   imageBytesLeft,
   imageSlotsLeft,
@@ -104,7 +106,7 @@ export function ComposerAttachments({
   const anchor = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
-    const carriesFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
+    const carriesFiles = (e: DragEvent) => dataTransferHasFiles(e.dataTransfer);
 
     const onEnter = (e: DragEvent) => {
       if (!carriesFiles(e)) return;
@@ -121,12 +123,18 @@ export function ComposerAttachments({
       if (carriesFiles(e)) e.preventDefault();
     };
     const onDrop = async (e: DragEvent) => {
-      if (!carriesFiles(e)) return;
-      e.preventDefault();
+      const hasFiles = carriesFiles(e);
+      const wasDragging = depth.current > 0;
       depth.current = 0;
       setDragging(false);
+      if (!hasFiles && !wasDragging) return;
+      e.preventDefault();
       if (threadPanelAt(e.clientX, e.clientY) !== (anchor.current?.closest(THREAD_PANEL) ?? null)) return;
-      const files = Array.from(e.dataTransfer?.files ?? []);
+      const files = dataTransferFiles(e.dataTransfer);
+      if (files.length === 0) {
+        callbacks.current.onNotice(t("attach.dropUnavailable"));
+        return;
+      }
       const operation = Symbol("attachment-drop");
       pendingDrops.current.add(operation);
       callbacks.current.onPendingChange?.(true);
