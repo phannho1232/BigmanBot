@@ -6,6 +6,7 @@ import { openExternalLink } from "@/lib/app-links";
 import { writeComputerPanelView } from "@/lib/computer-panel-view";
 import { requestPanelPage } from "@/lib/page-open";
 import { cn } from "@/lib/cn";
+import { imeComposing } from "@/lib/send-key";
 import { ToolPageHeader } from "./ToolPageShell";
 import { glassPopupFrameStyle } from "@/lib/glass-popup";
 import { activeLocale, intlLocale, t } from "@/lib/i18n";
@@ -321,7 +322,7 @@ export function PluginsPanel({ paged = false }: { paged?: boolean } = {}) {
     const controls = focusable();
     (controls.find((element) => element.matches("input")) ?? controls[0] ?? dialog)?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
-      if (disconnectingRef.current) return;
+      if (disconnectingRef.current || imeComposing(event)) return;
       if (event.key === "Escape") {
         event.preventDefault();
         dispatch({ type: "togglePlugins", open: false });
@@ -582,6 +583,7 @@ export function PluginsPanel({ paged = false }: { paged?: boolean } = {}) {
         aria-modal="true"
         aria-labelledby="plugins-title"
         tabIndex={-1}
+        onKeyDown={(event) => { if (imeComposing(event.nativeEvent) && event.key === "Escape") event.stopPropagation(); }}
         className={cn("relative flex flex-col overflow-hidden", paged ? "min-h-0 flex-1" : "glass-surface glass-popup animate-pop-in max-w-[780px] rounded-2xl")}
       >
         {paged && <ToolPageHeader backLabel={t("connectors.closeAria")} onBack={close}><span aria-hidden="true" className="text-[17px] font-semibold leading-6 text-ink">{t("apps.title")}</span></ToolPageHeader>}
