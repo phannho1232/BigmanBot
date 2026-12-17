@@ -24,8 +24,9 @@ export const browserProfileSchema = z.object({
   // Lowercase only: Chromium partition directories collide on case-insensitive filesystems.
   id: z.string().regex(BROWSER_PROFILE_ID).refine((id) => id !== "guest", "guest is reserved"),
   name: z.string().trim().min(1).max(40),
-  /** "chrome" uses the person's own running Chrome (My Chrome). */
-  browser: z.literal("chrome").optional(),
+  /** "chrome" uses the person's own running Chrome (My Chrome); "mausbot" uses it through Bigman Bot's browser link, where
+   * this place lends it. */
+  browser: z.enum(["chrome", "mausbot"]).optional(),
   /** Optional per-profile upstream proxy (`socks5://` or `http://`, with optional `user:pass`). Never reflected in status. */
   proxy: z.string().trim().max(512).refine((value) => value === "" || parseUpstreamProxy(value) !== null, {
     message: "must be a socks5:// or http:// proxy URL (socks5://[user:pass@]host:port or http://[user:pass@]host:port)",

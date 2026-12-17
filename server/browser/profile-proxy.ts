@@ -2,7 +2,7 @@ import type { BrowserProfile } from "../config.ts";
 import { parseUpstreamProxy, type UpstreamProxy } from "./egress/policy.ts";
 
 export function mergeSavedBrowserProfile(
-  incoming: { id: string; name: string; browser?: "chrome"; proxy?: string },
+  incoming: { id: string; name: string; browser?: "chrome" | "mausbot"; proxy?: string },
   previous: BrowserProfile | undefined,
 ): BrowserProfile {
   const cdpUrl = incoming.browser === "chrome" ? previous?.cdpUrl : undefined;
@@ -28,7 +28,7 @@ export function resolveProfileEgressProxy(
     const partitionId = partitionIdOf(profile);
     for (const suffix of audienceVariants) {
       if (sessionOrKey === `shared:${partitionId}${suffix}` || sessionOrKey === sharedSessionIdOf(partitionId + suffix)) {
-        if (profile.browser === "chrome") return undefined;
+        if (profile.browser === "chrome" || profile.browser === "mausbot") return undefined;
         const raw = profile.proxy?.trim();
         return raw ? parseUpstreamProxy(raw) ?? undefined : undefined;
       }
@@ -43,7 +43,7 @@ export function projectBrowserProfilesForStatus(
 ) {
   return (profiles ?? []).map(({ cdpUrl, proxy, ...profile }) => {
     const proxySaved = typeof proxy === "string" && proxy.trim().length > 0;
-    const proxyConfigured = proxySaved && options.builtInActive && profile.browser !== "chrome" && parseUpstreamProxy(proxy) !== null;
+    const proxyConfigured = proxySaved && options.builtInActive && profile.browser !== "chrome" && profile.browser !== "mausbot" && parseUpstreamProxy(proxy) !== null;
     return {
       ...profile,
       ...(cdpUrl && options.hasAttachedChrome(profile.id) ? { attachedChrome: true as const } : {}),

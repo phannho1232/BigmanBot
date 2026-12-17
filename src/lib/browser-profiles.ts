@@ -10,14 +10,14 @@ interface BrowserProfileUser {
 interface BrowserProfileRecord {
   id: string;
   name: string;
-  browser?: "chrome";
+  browser?: "chrome" | "mausbot";
   partitionId?: string;
 }
 
-type BrowserProfilePatchItem = { id: string; name: string; browser?: "chrome"; proxy?: string };
+type BrowserProfilePatchItem = { id: string; name: string; browser?: "chrome" | "mausbot"; proxy?: string };
 
 /** Partition routing and secrets stay out of generic patches; untouched profiles omit `proxy` so saved values remain. */
-export function browserProfilesForPatch(profiles: BrowserProfileRecord[]): Array<{ id: string; name: string; browser?: "chrome" }> {
+export function browserProfilesForPatch(profiles: BrowserProfileRecord[]): Array<{ id: string; name: string; browser?: "chrome" | "mausbot" }> {
   return profiles.map(({ id, name, browser }) => ({ id, name, ...(browser ? { browser } : {}) }));
 }
 
