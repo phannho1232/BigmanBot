@@ -46,7 +46,7 @@ const LINES: Record<string, number> = {
   "server/browser/viewers/core.ts": 1108,
   "server/vps-computer.ts": 1280,
   "scripts/mcp-server.ts": 1295,
-  "server/boat.ts": 1242,
+  "server/boat.ts": 1198,
   "server/container-computer.ts": 1139,
   "src/components/PhoneSetupFlow.tsx": 1085,
   "server/cli.ts": 1052,
@@ -54,7 +54,6 @@ const LINES: Record<string, number> = {
   "server/workspace-backup.ts": 1002,
   "server/composio.ts": 1004,
   "server/meetings/meetbot.ts": 1047,
-  "server/mcp-oauth.ts": 1022,
   "packages/phone-protocol/src/wire.ts": 1002, // The driver wire contract: one shared file keeps every request and reply shape together.
   "electron/data-dir-lease.node-test.mjs": 846, // the data-folder lease's own tests: many platform cases (Windows probes in data-dir-lease-windows.node-test.mjs)
 };

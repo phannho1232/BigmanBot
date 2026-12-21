@@ -29,6 +29,7 @@ export function LinuxLocalControl() {
   // Fedora's GNOME and other desktops that aren't Ubuntu may offer no Xorg session to switch to.
   const otherWaylandDesktop = waylandSafetyBlocked && local.ubuntuDesktop === false;
   const pluginRequired = local.reasonCode === "linux-hyprland-plugin-required";
+  const pluginAbi = local.reasonCode === "linux-hyprland-plugin-abi";
   const hyprland = local.compositor === "hyprland";
   const wayland = capabilities.host.session === "wayland";
   const bundledDriver = local.driverSource === "bundled";
@@ -72,7 +73,7 @@ export function LinuxLocalControl() {
             "shrink-0 rounded-full px-2 py-1 text-[10px] font-medium",
             ready
               ? "bg-success/10 text-success"
-              : waylandSafetyBlocked
+              : waylandSafetyBlocked || pluginAbi
                 ? "bg-danger/10 text-danger"
                 : pluginRequired
                   ? "bg-warning/10 text-warning"
@@ -85,7 +86,9 @@ export function LinuxLocalControl() {
             ? t("computer.linux.ready")
             : waylandSafetyBlocked
               ? t("computer.linux.waylandBadge")
-              : pluginRequired
+              : pluginAbi
+                ? t("computer.linux.pluginAbiBadge")
+                : pluginRequired
                 ? t("computer.linux.pluginBadge")
                 : local.enabled
                 ? t("vm.state.attention")
@@ -106,6 +109,13 @@ export function LinuxLocalControl() {
                 {" "}{t("computer.linux.waylandAfter")}
               </span>
             )}
+          </div>
+        </div>
+      ) : pluginAbi ? (
+        <div className="mt-3 rounded-lg border border-danger/20 bg-danger/5 p-3" data-linux-hyprland-plugin-abi>
+          <div className="flex gap-2 text-[12px] leading-relaxed text-ink-secondary">
+            <AlertTriangle size={15} className="mt-0.5 shrink-0 text-danger" />
+            <span>{t("computer.linux.hyprlandPluginAbi")}</span>
           </div>
         </div>
       ) : pluginRequired ? (
@@ -162,7 +172,7 @@ export function LinuxLocalControl() {
       {error && <div className="mt-2 text-[12px] text-danger">{typeof error === "string" ? error : t(error.key)}</div>}
 
       {!waylandSafetyBlocked && <div className="mt-3 flex gap-2">
-        {pluginRequired ? (
+        {pluginRequired || pluginAbi ? (
           <button
             type="button"
             disabled={busy}
