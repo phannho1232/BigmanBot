@@ -7,7 +7,8 @@ export type BotToolViewId =
   | "warehouse-management"
   | "daily-report"
   | "customer-care"
-  | "ads-management";
+  | "ads-management"
+  | "price-monitoring";
 
 export type BotToolCandidate = Pick<Bot, "soul" | "title"> & { name?: string };
 
@@ -26,6 +27,8 @@ const CSKH_BOT_NAME_RE = /(?:^|[\s·—–\-_/([|])(cskh|chăm\s*sóc\s*khách\s
 const CSKH_BOT_EXCLUDE_RE = /(zalo|tổng\s*vận\s*hành|fanpage|báo\s*cáo)/i;
 const ADS_BOT_NAME_RE = /(?:^|[\s·—–\-_/([|])(quản\s*lý\s*quảng\s*cáo|bộ\s*phận\s*quảng\s*cáo|quảng\s*cáo\s*&\s*đăng\s*kênh|ads\s*pro|ads\s*studio)(?:$|[\s·—–\-_/)\]|,:])/i;
 const ADS_BOT_EXCLUDE_RE = /(zalo|trợ\s*lý\s*báo\s*cáo|tổng\s*vận\s*hành|fanpage|đăng\s*bài|khuyến\s*mãi|sản\s*xuất\s*video|xào\s*video|book\s*koc|kho\s*vận|cskh)/i;
+const PRICE_MONITOR_BOT_NAME_RE = /(?:^|[\s·—–\-_/([|])(giám\s*sát\s*phá\s*giá|check\s*phá\s*giá|chống\s*phá\s*giá|phá\s*giá\s*sàn|price\s*monitor|map\s*monitor)(?:$|[\s·—–\-_/)\]|,:])/i;
+const PRICE_MONITOR_BOT_EXCLUDE_RE = /(zalo|trợ\s*lý\s*báo\s*cáo|tổng\s*vận\s*hành|định\s*giá)/i;
 
 export const BOT_TOOL_VIEWS: readonly BotToolViewDefinition[] = [
   {
@@ -80,6 +83,15 @@ export const BOT_TOOL_VIEWS: readonly BotToolViewDefinition[] = [
     matchesBot(bot) {
       const heading = `${bot.name ?? ""} ${bot.title ?? ""}`;
       return !ADS_BOT_EXCLUDE_RE.test(heading) && ADS_BOT_NAME_RE.test(heading);
+    },
+  },
+  {
+    id: "price-monitoring",
+    skillName: "price-monitor-studio-sync",
+    defaultToTool: true,
+    matchesBot(bot) {
+      const heading = `${bot.name ?? ""} ${bot.title ?? ""}`;
+      return !PRICE_MONITOR_BOT_EXCLUDE_RE.test(heading) && PRICE_MONITOR_BOT_NAME_RE.test(heading);
     },
   },
 ];

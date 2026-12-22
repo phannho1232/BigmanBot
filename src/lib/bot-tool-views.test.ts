@@ -128,5 +128,13 @@ describe("bot tool view registry", () => {
         soul: "Quản lý Kho Vận · TikTok Kangnam, Book KOC · TikTok Kangnam và Báo Cáo · TikTok Kangnam",
       }),
     ).toBeNull();
+
+    const priceMonitorView = instantBotToolView({
+      name: "Giám Sát Phá Giá Sàn TMĐT",
+      title: "Quét Phá Giá Shopee / TikTok Shop / Lazada & Lập Bằng Chứng",
+      soul: "Chuyên viên Giám Sát Phá Giá",
+    });
+    expect(priceMonitorView?.id).toBe("price-monitoring");
+    expect(priceMonitorView?.defaultToTool).toBe(true);
   });
 });
