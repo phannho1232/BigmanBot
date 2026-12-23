@@ -14,6 +14,9 @@ import { BOT_AVATAR_CROPS } from "../../shared/bot-avatar";
 import { ANIMATED_FIST_MASCOTS } from "../../shared/animated-mascots";
 import { EVERYDAY_BODY_IDS, FESTIVAL_IDS, FESTIVALS, type BotBodyId } from "../../shared/bot-body";
 import { BotAvatar, MausAvatar } from "./Avatar";
+import { WinkfoldBodyPicker } from "./WinkfoldBodyPicker";
+import { isWinkfoldBody } from "../../shared/winkfold-bodies";
+import { useFestivalDress, wornBody } from "@/lib/festival-dress";
 import { AvatarImageGenerator } from "./AvatarImageGenerator";
 import { AvatarFraming, OrganizationAvatarIcons, RESET_MASCOT_PATCH, useAvatarImage, type AvatarPatch } from "./avatar-editing";
 import { t } from "@/lib/i18n";
@@ -35,6 +38,8 @@ export function BotProfileAvatarCard({
 }) {
   const { fileRef, crop, uploading, generating, busy, error, upload, removeImage, generate } = useAvatarImage(bot, onPatch);
   const isAnimated = Boolean(bot.avatarUrl?.startsWith("/mascots/"));
+  // What the bot shows: a festival costume in place of its own body while it is dressed up.
+  const shownBody = wornBody(bot.mascotBody, bot.color, useFestivalDress()) ?? "cursor";
 
   return (
     <div className="overflow-hidden rounded-xl border border-hairline/40 bg-card">
@@ -128,32 +133,37 @@ export function BotProfileAvatarCard({
           <>
             <MascotFaceColorPicker bot={bot} disabled={busy} onPatch={onPatch} />
             <MascotMaterialPicker bot={bot} disabled={busy} onPatch={onPatch} />
-            <div className="mb-2 mt-4 text-[12px] font-medium text-ink-secondary">
-              {t("botIdentity.expression")}
-            </div>
-            <div className="grid grid-cols-5 gap-2">
-              {PICKABLE_STATES.map((expression) => (
-                <button
-                  key={expression}
-                  type="button"
-                  disabled={busy}
-                  aria-pressed={activeState === expression}
-                  onClick={() => onPatch({ mascotExpression: expression })}
-                  className={cn(
-                    "group relative flex h-[58px] items-center justify-center rounded-xl bg-inset transition-colors hover:bg-control disabled:opacity-50",
-                    activeState === expression && "ring-2 ring-accent-border",
-                  )}
-                  aria-label={t("mascot.useExpression", { expression: expressionName(expression) })}
-                >
-                  <MausAvatar color={bot.color} faceColor={bot.mascotFaceColor} material={bot.mascotMaterial} bodyColor={bot.mascotBodyColor} bodyId={bot.mascotBody ?? "cursor"} state={expression} size={42} animated={false} />
-                  <span
-                    aria-hidden="true"
-                    data-expression-label=""
-                    className="pointer-events-none absolute -top-7 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-md border border-hairline/50 bg-menu px-2 py-0.5 text-[12px] text-ink opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
-                  >{faceName(expression)}</span>
-                </button>
-              ))}
-            </div>
+            {/* A Winkfold drawing has no expressions of its own. */}
+            {!isWinkfoldBody(shownBody) && (
+              <>
+                <div className="mb-2 mt-4 text-[12px] font-medium text-ink-secondary">
+                  {t("botIdentity.expression")}
+                </div>
+                <div className="grid grid-cols-5 gap-2">
+                  {PICKABLE_STATES.map((expression) => (
+                    <button
+                      key={expression}
+                      type="button"
+                      disabled={busy}
+                      aria-pressed={activeState === expression}
+                      onClick={() => onPatch({ mascotExpression: expression })}
+                      className={cn(
+                        "group relative flex h-[58px] items-center justify-center rounded-xl bg-inset transition-colors hover:bg-control disabled:opacity-50",
+                        activeState === expression && "ring-2 ring-accent-border",
+                      )}
+                      aria-label={t("mascot.useExpression", { expression: expressionName(expression) })}
+                    >
+                      <MausAvatar color={bot.color} faceColor={bot.mascotFaceColor} material={bot.mascotMaterial} bodyColor={bot.mascotBodyColor} bodyId={shownBody} state={expression} size={42} animated={false} />
+                      <span
+                        aria-hidden="true"
+                        data-expression-label=""
+                        className="pointer-events-none absolute -top-7 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-md border border-hairline/50 bg-menu px-2 py-0.5 text-[12px] text-ink opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+                      >{faceName(expression)}</span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
           </>
         )}
 
@@ -209,6 +219,11 @@ export function BotProfileAvatarCard({
                 </div>
               </div>
             ))}
+            <WinkfoldBodyPicker
+              body={bot.mascotBody ?? "cursor"}
+              headingClassName="mb-2 mt-4 text-[12px] font-medium text-ink-secondary"
+              renderBody={(id) => <BodyButton key={id} id={id} name={bodyName(id)} bot={bot} busy={busy} onPatch={onPatch} />}
+            />
           </>
         )}
 

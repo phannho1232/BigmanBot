@@ -18,10 +18,12 @@ import { animatedMascotUrlForColor } from "../../shared/animated-mascots";
 import { MASCOT_BODIES, botMascotBody } from "../../shared/mascot-bodies";
 import { isCarvedBody, type BotBodyId } from "../../shared/bot-body";
 import { engineBody } from "../../shared/object-bodies";
+import { isWinkfoldBody } from "../../shared/winkfold-bodies";
 import { useFestivalDress, wornBody } from "@/lib/festival-dress";
 import { t } from "@/lib/i18n";
 import { CarvedAvatar, vivid } from "./CarvedAvatar";
 import { ObjectAvatar } from "./ObjectAvatar";
+import { WinkfoldAvatar } from "./WinkfoldAvatar";
 import { steelBodyImage } from "@/lib/steel-body";
 
 export const EYE_SCALE = 1.12;
@@ -117,6 +119,7 @@ function MausAvatarComponent(props: MausAvatarProps, ref: React.Ref<MausAvatarHa
       />
     );
   }
+  if (isWinkfoldBody(bodyId)) return <WinkfoldAvatar body={bodyId} size={size} animated={animated} label={label} kind={kind} />;
   const definition = engineBody(bodyId);
   const material = mascotMaterialSchema.safeParse(props.material).data;
   const flatCursor = bodyId === "cursor" && !material;

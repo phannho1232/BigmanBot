@@ -37,7 +37,7 @@ export const DEFAULT_ATTACHMENTS_MAX_BYTES = 50 * 1024 * 1024 * 1024;
 /** A person's own Cloud is the only home of everything their computers held, on a volume a move grows to fit. */
 export const CLOUD_HOME_ATTACHMENTS_MAX_BYTES = 100 * 1024 * 1024 * 1024;
 
-/** A team server can raise the ceiling with OMB_ATTACHMENTS_MAX_BYTES; a missing or invalid value keeps 512 MB, or 8 GB on a Cloud home. */
+/** A positive OMB_ATTACHMENTS_MAX_BYTES overrides the local or Cloud default. */
 export function attachmentsMaxBytes(env: NodeJS.ProcessEnv = process.env): number {
   const raw = env.OMB_ATTACHMENTS_MAX_BYTES?.trim();
   const parsed = raw ? Number(raw) : NaN;

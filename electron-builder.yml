@@ -139,6 +139,7 @@ mac:
     - from: dist-native/duckdb/darwin-${arch}/node_modules
       to: duckdb/node_modules
   extendInfo:
+    NSLocationWhenInUseUsageDescription: Bigman Bot shares this Mac’s location with the bot you approve for one request.
     NSMicrophoneUsageDescription: Bigman Bot uses the microphone for voice dictation into the composer.
     NSSpeechRecognitionUsageDescription: Bigman Bot transcribes your voice on-device to type messages for you.
     NSAccessibilityUsageDescription: Bigman Bot uses Accessibility when you let a bot control this Mac.
