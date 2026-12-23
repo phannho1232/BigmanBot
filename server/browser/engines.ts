@@ -57,6 +57,7 @@ export interface ChromeEngineOptions {
   egressPort(key: string): Promise<number>;
   releaseEgress?(key: string, options?: { forget?: boolean }): Promise<void> | void;
   idleMs(): number;
+  maxRunning?(): number;
   held?(session: string): boolean;
   egressNotice(key: string): string | null;
   language?(): string | undefined;
@@ -131,7 +132,7 @@ export class ChromeEngine {
       ...(options.log ? { log: options.log } : {}),
     });
     options.pane?.backend.fallBackTo(backend);
-    const maxRunning = Number(env.OMB_BROWSER_MAX_RUNNING) || MAX_RUNNING[options.host];
+    const maxRunning = options.maxRunning ?? (Number(env.OMB_BROWSER_MAX_RUNNING) || MAX_RUNNING[options.host]);
     this.service = new BrowserService({
       dataDir: options.dataDir,
       backend: () => backendFor(backend, options.pane),

@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setLocale } from "@/lib/i18n";
-import { BrowserIdleTimeoutRow, BrowserProxyRow, BuiltInBrowserRow, NewBrowserSettings, ServerSitesRow } from "./BrowserSettingsRows";
+import { BrowserIdleTimeoutRow, BrowserMaxRunningRow, BrowserProxyRow, BuiltInBrowserRow, NewBrowserSettings, ServerSitesRow } from "./BrowserSettingsRows";
 
 const fixture = vi.hoisted(() => ({
   config: undefined as Record<string, unknown> | undefined,
@@ -240,5 +240,55 @@ describe("BrowserIdleTimeoutRow", () => {
     });
     show();
     expect(select()?.value).toBe("0");
+  });
+});
+
+describe("BrowserMaxRunningRow", () => {
+  const show = () => flushSync(() => root.render(createElement(BrowserMaxRunningRow)));
+  const select = () => host.querySelector<HTMLSelectElement>('select[aria-label="Max concurrent browsers"]');
+
+  it("offers Automatic plus 1..safeCap and saves numeric or null patches via PATCH /api/config", async () => {
+    fixture.config = { features: { browser: false }, browserEngine: { kind: "engine" } };
+    show();
+    expect(select()).toBeNull();
+
+    fixture.config = {
+      features: { browser: true },
+      browserEngine: { kind: "engine", maxRunningEffective: 8, maxRunningSafeCap: 12, memoryGb: 16 },
+    };
+    show();
+    expect(select()?.value).toBe("auto");
+    expect(select()?.options.length).toBe(13);
+
+    const savedNum = {
+      features: { browser: true },
+      browserEngine: { kind: "engine", maxRunning: 8, maxRunningEffective: 8, maxRunningSafeCap: 12, memoryGb: 16 },
+    };
+    fixture.api.mockResolvedValue(savedNum);
+    flushSync(() => {
+      select()!.value = "8";
+      select()!.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await vi.waitFor(() => expect(fixture.dispatch).toHaveBeenCalledWith({ type: "configStatus", config: savedNum }));
+    expect(fixture.api).toHaveBeenCalledWith("/api/config", {
+      method: "PATCH",
+      body: JSON.stringify({ browserEngine: { maxRunning: 8 } }),
+    });
+
+    fixture.api.mockClear();
+    const savedAuto = {
+      features: { browser: true },
+      browserEngine: { kind: "engine", maxRunningEffective: 12, maxRunningSafeCap: 12, memoryGb: 16 },
+    };
+    fixture.api.mockResolvedValue(savedAuto);
+    flushSync(() => {
+      select()!.value = "auto";
+      select()!.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await vi.waitFor(() => expect(fixture.dispatch).toHaveBeenCalledWith({ type: "configStatus", config: savedAuto }));
+    expect(fixture.api).toHaveBeenCalledWith("/api/config", {
+      method: "PATCH",
+      body: JSON.stringify({ browserEngine: { maxRunning: null } }),
+    });
   });
 });

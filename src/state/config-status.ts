@@ -292,6 +292,14 @@ export interface BrowserEngineSummary {
   proxyEditable?: boolean;
   /** Idle close timeout in minutes (0 keeps browsers open; unset means 10 min on desktop or 3 min on Cloud). */
   idleTimeoutMinutes?: number;
+  /** Configured limit on concurrent built-in browsers (absent when automatic sizing or env override applies). */
+  maxRunning?: number;
+  /** Concurrent built-in browsers allowed right now. */
+  maxRunningEffective?: number;
+  /** Safe upper bound derived from this server's RAM and process limits. */
+  maxRunningSafeCap?: number;
+  /** Memory visible to this server, rounded to whole GB. */
+  memoryGb?: number;
 }
 
 export interface BrowserProfile {

@@ -107,6 +107,49 @@ export function BrowserIdleTimeoutRow() {
   );
 }
 
+export function BrowserMaxRunningRow() {
+  const state = useStoreSelector((s) => ({ config: s.config }), sameFields);
+  const { saving, error, save } = useConfigSave();
+  if (!builtInBrowserEnabled(state.config)) return null;
+
+  const engine = state.config?.browserEngine;
+  const safeCap = Math.max(1, Math.min(16, engine?.maxRunningSafeCap ?? 4));
+  const saved = engine?.maxRunning;
+  const effective = engine?.maxRunningEffective ?? safeCap;
+  const memoryGb = engine?.memoryGb;
+  const options = Array.from({ length: safeCap }, (_, idx) => idx + 1);
+  const value = saved !== undefined ? String(Math.min(safeCap, Math.max(1, saved))) : "auto";
+
+  return (
+    <SettingRow
+      title={t("settings.browser.maxRunning")}
+      subtitle={
+        memoryGb
+          ? t("settings.browser.maxRunningHint", { current: effective, safeCap, memoryGb })
+          : t("settings.browser.maxRunningHintNoRam", { current: effective, safeCap })
+      }
+      message={error ? <p role="alert" className="text-danger">{error}</p> : null}
+    >
+      <Select
+        aria-label={t("settings.browser.maxRunning")}
+        value={value}
+        disabled={saving}
+        onChange={(event) => {
+          const next = event.target.value === "auto" ? null : Number(event.target.value);
+          void save({ browserEngine: { maxRunning: next } });
+        }}
+      >
+        <option value="auto">{t("settings.browser.maxRunningAuto")}</option>
+        {options.map((count) => (
+          <option key={count} value={String(count)}>
+            {t("settings.browser.maxRunningCount", { count })}
+          </option>
+        ))}
+      </Select>
+    </SettingRow>
+  );
+}
+
 /** Self-hosted servers only, for the owner: browserEngine.egress.localNetwork lets bots' browsers open this server's
  * own sites and its local network. OpenMausBot's own ports, cloud metadata and link-local addresses stay closed. */
 export function ServerSitesRow() {

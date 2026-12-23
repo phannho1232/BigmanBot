@@ -64,7 +64,7 @@ export interface BrowserServiceOptions {
   dataDir: string;
   backend(key: string): Backend;
   /** Browsers running at once on this server. */
-  maxRunning: number;
+  maxRunning: number | (() => number);
   idleMs(): number;
   /** A running turn holds this session between browser calls too. */
   held?(session: string): boolean;
@@ -450,7 +450,8 @@ export class BrowserService {
     for (;;) {
       this.#stillWanted(profile, epoch);
       const others = this.profiles().filter((other) => other !== profile && (other.run || other.starting));
-      if (others.length < this.#options.maxRunning) return;
+      const limit = Math.max(1, typeof this.#options.maxRunning === "function" ? this.#options.maxRunning() : this.#options.maxRunning);
+      if (others.length < limit) return;
       const candidate = others.filter((other) => other.hub.size === 0 && this.#unused(other, 0)).sort((a, b) => a.lastUsed - b.lastUsed)[0];
       if (candidate) {
         await this.#stop(candidate, { kind: "idle", pages: [] });

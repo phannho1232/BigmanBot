@@ -180,6 +180,12 @@ export function configEntries(deps: Pick<RegistryDeps, "cfg" | "saveConfig" | "b
       current: () => cfg().browserEngine?.idleTimeoutMinutes ?? null, patch: (idleTimeoutMinutes) => ({ browserEngine: { idleTimeoutMinutes } }),
       says: (minutes) => (minutes === null ? "Restore the default unused browser close timeout" : minutes === 0 ? "Keep unused built-in browsers open" : `Close unused built-in browsers after ${minutes} minute${minutes === 1 ? "" : "s"}`),
     }),
+    section({
+      id: "desktops.browserMaxRunning", label: "Max concurrent browsers", help: "Maximum number of built-in browsers running at once (clamped to this server's safe RAM and process limit; null uses automatic sizing).", where: "browser",
+      synonyms: ["max browsers", "browser limit", "concurrent browsers", "2 browsers", "trình duyệt đồng thời"], value: z.number().int().min(1).max(16).nullable(), allowed: "1 to 16, or null for automatic sizing",
+      current: () => cfg().browserEngine?.maxRunning ?? null, patch: (maxRunning) => ({ browserEngine: { maxRunning } }),
+      says: (count) => (count === null ? "Restore automatic concurrent browser sizing" : `Allow up to ${count} concurrent built-in browser${count === 1 ? "" : "s"}`),
+    }),
     feature("desktops.savedSteps", "Saved steps", "Bots may repeat saved browser steps without AI.", "saved-steps", ["saved steps", "repeat", "without ai"], "savedSteps", true,
       "Let bots repeat saved steps without AI", "Turn off saved steps"),
     section({

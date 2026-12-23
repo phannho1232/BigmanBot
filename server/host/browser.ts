@@ -30,7 +30,7 @@ import {
   noteBrowserEngineUnavailable,
   setBrowserViewport,
 } from "../browser-engine.ts";
-import { BrowserRoom, defaultBrowserRoomSize, spareForRoom } from "../browser-room.ts";
+import { BrowserRoom, pidsLimit, resolveMaxRunningBrowsers, spareForRoom } from "../browser-room.ts";
 import { BrowserSweep, browserIdleMs, type BrowserCleanupWireRequest } from "../browser-lifecycle-cleanup.ts";
 import { AudienceBrowsers, audienceBrowserSuffix } from "../browser/audience.ts";
 import type { BrowserSitesTarget } from "../browser-sites.ts";
@@ -117,9 +117,24 @@ export function createBrowserHost(deps: BrowserHostDeps) {
   // Where turns wait for room (a self-hosted server under its pids limit), a new browser also waits for room for its
   // processes. `runs` is read only when a browser call asks, after usedBrowserSessions exists.
   const processRoom = deps.engineMemory?.selfHosted?.() ? processBudget.browserRoom((session) => browserRunning(session, usedBrowserSessions.get(session))) : null;
+  const maxRunningInfo = () => {
+    const memoryBytes = boxMemory().bytes;
+    const { maxRunning, safeCap } = resolveMaxRunningBrowsers({
+      configured: cfg.browserEngine?.maxRunning,
+      override: process.env.OMB_BROWSER_MAX_RUNNING,
+      pids: pidsLimit(),
+      memoryBytes,
+    });
+    return {
+      configured: cfg.browserEngine?.maxRunning,
+      effective: maxRunning,
+      safeCap,
+      memoryGb: Math.max(1, Math.round(memoryBytes / 1024 ** 3)),
+    };
+  };
   // Only a bot waiting for a slot closes a browser a running turn holds; the idle sweep below never does.
   const browserRoom = new BrowserRoom({
-    max: deps.browsersAtOnce ?? (() => defaultBrowserRoomSize()),
+    max: deps.browsersAtOnce ?? (() => maxRunningInfo().effective),
     spare: (session) => spareForRoom(agentBrowserRuntime.spare(session), { holds: !turnResources.free(`browser:${session}`), idleMs: idleMs() }),
     close: (session) => agentBrowserRuntime.closeIfIdle(session, 1),
     // Short of room for its processes, an idle engine goes before this browser waits or is refused (session-idle.ts).
@@ -179,6 +194,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     releaseEgress: (key, options) => browserEgress.release(key, options),
     egressNotice: (key) => browserEgress.takeNotice(key),
     idleMs,
+    maxRunning: deps.browsersAtOnce ?? (() => maxRunningInfo().effective),
     language: deps.language,
     cloudDisplay: () => cloudDisplayWanted(cfg, host),
     held: (session) => !turnResources.free(`browser:${session}`),
@@ -940,13 +956,14 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     return { binaryPath: engine.binaryPath, session, env: browserSessionSpec(engine.binaryPath, session, profile, await browserEgress.open(session)).env, encryptionKey: browserEngineEncryptionKey() };
   }
   /** What Settings shows of the engine that runs bots' browsers here; My Chrome stays on agent-browser. */
-  function engineSummary<T extends { kind: "engine" | "unavailable"; myChrome: boolean }>(agentBrowser: T): (T | (ReturnType<ChromeEngine["summary"]> & { myChrome: boolean })) & { engine: BrowserEngineKind; mausbot?: { connected: boolean }; pane?: true; cookieImport?: true; noChrome?: true; serverSites?: boolean; proxyConfigured?: boolean; proxySaved?: boolean; idleTimeoutMinutes?: number } {
+  function engineSummary<T extends { kind: "engine" | "unavailable"; myChrome: boolean }>(agentBrowser: T): (T | (ReturnType<ChromeEngine["summary"]> & { myChrome: boolean })) & { engine: BrowserEngineKind; mausbot?: { connected: boolean }; pane?: true; cookieImport?: true; noChrome?: true; serverSites?: boolean; proxyConfigured?: boolean; proxySaved?: boolean; idleTimeoutMinutes?: number; maxRunning?: number; maxRunningEffective?: number; maxRunningSafeCap?: number; memoryGb?: number } {
     const serverSites = sitesSwitch ? { serverSites: cfg.browserEngine?.egress?.localNetwork === true } : {};
     const engine = browserEngineKind(cfg);
     const proxyValue = cfg.browserEngine?.egress?.proxy;
     const proxySaved = typeof proxyValue === "string" && proxyValue.trim().length > 0;
     const proxyConfigured = builtInBrowserEnabled(cfg) && !hostedServer && parseSocks5Proxy(proxyValue) !== null;
     const idleTimeoutMinutes = cfg.browserEngine?.idleTimeoutMinutes;
+    const limitInfo = maxRunningInfo();
     return {
       ...(engine === "chrome" ? { ...chromeEngine.summary(), myChrome: agentBrowser.myChrome, ...lentChromeSummary(), engine } : { ...agentBrowser, engine }),
       ...(deps.mausbot?.available() ? { mausbot: { connected: deps.mausbot.connected() } } : {}),
@@ -957,6 +974,10 @@ export function createBrowserHost(deps: BrowserHostDeps) {
       ...(proxyConfigured ? { proxyConfigured: true } : {}),
       ...(proxySaved ? { proxySaved: true } : {}),
       ...(idleTimeoutMinutes !== undefined ? { idleTimeoutMinutes } : {}),
+      ...(limitInfo.configured !== undefined ? { maxRunning: limitInfo.configured } : {}),
+      maxRunningEffective: limitInfo.effective,
+      maxRunningSafeCap: limitInfo.safeCap,
+      memoryGb: limitInfo.memoryGb,
     };
   }
 

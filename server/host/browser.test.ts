@@ -630,9 +630,14 @@ describe("the bots' browser host by default", () => {
     const { cfg: legacyCfg, host: legacyHost } = setup("agent-browser");
     expect(legacyHost.browserSystemPrompt(undefined)).toBe(BUILT_IN_BROWSER_SYSTEM_PROMPT);
     expect(legacyHost.signedInSitesRefusal("work")).toBeNull();
-    expect(legacyHost.engineSummary({ kind: "engine", version: "0.37.0", myChrome: true })).toEqual({ kind: "engine", version: "0.37.0", myChrome: true, engine: "agent-browser" });
+    const baseLegacy = legacyHost.engineSummary({ kind: "engine", version: "0.37.0", myChrome: true });
+    expect(baseLegacy).toMatchObject({ kind: "engine", version: "0.37.0", myChrome: true, engine: "agent-browser" });
+    expect(baseLegacy.idleTimeoutMinutes).toBeUndefined();
+    expect(baseLegacy.maxRunning).toBeUndefined();
+    expect(baseLegacy.maxRunningEffective).toBeGreaterThanOrEqual(1);
+    expect(baseLegacy.maxRunningSafeCap).toBeGreaterThanOrEqual(1);
     legacyCfg.browserEngine = { engine: "agent-browser", idleTimeoutMinutes: 0 };
-    expect(legacyHost.engineSummary({ kind: "engine", version: "0.37.0", myChrome: true })).toEqual({ kind: "engine", version: "0.37.0", myChrome: true, engine: "agent-browser", idleTimeoutMinutes: 0 });
+    expect(legacyHost.engineSummary({ kind: "engine", version: "0.37.0", myChrome: true })).toMatchObject({ kind: "engine", version: "0.37.0", myChrome: true, engine: "agent-browser", idleTimeoutMinutes: 0 });
   });
 
   it("says when agent-browser runs its headless shell because Google Chrome is not installed", () => {

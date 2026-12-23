@@ -52,6 +52,8 @@ export const browserEngineConfigSchema = z.object({
   attachCdpUrl: z.string().trim().max(2048).refine((value) => value === "" || isValidCdpTarget(value),
     { message: "browserEngine.attachCdpUrl must be a CDP port (1-65535) or an http(s)/ws(s) URL" }).optional(),
   idleTimeoutMinutes: z.number().int().min(0).max(60).optional(), // an unused browser closes after this in minutes (0 keeps it open; 10 when unset, 3 on MausBot Cloud)
+  /** Maximum concurrent built-in browsers (1-16, clamped to the server's safe RAM/pids cap; unset uses env/auto). */
+  maxRunning: z.number().int().min(1).max(16).optional(),
   egress: browserEgressConfigSchema.optional(),
   /** "chrome" runs the bots' browsers on Bigman Bot's own Chrome driver, the default; "agent-browser" selects the legacy CLI engine. */
   engine: z.enum(["agent-browser", "chrome"]).optional(),
@@ -66,11 +68,13 @@ export const browserEngineConfigSchema = z.object({
 
 export const browserEnginePatchSchema = browserEngineConfigSchema.extend({
   idleTimeoutMinutes: browserEngineConfigSchema.shape.idleTimeoutMinutes.nullable(),
+  maxRunning: browserEngineConfigSchema.shape.maxRunning.nullable(),
 });
 
 export interface BrowserEngineConfig {
   attachCdpUrl?: string;
   idleTimeoutMinutes?: number;
+  maxRunning?: number;
   egress?: BrowserEgressConfig;
   engine?: BrowserEngineKind;
   surface?: "stream" | "pane";

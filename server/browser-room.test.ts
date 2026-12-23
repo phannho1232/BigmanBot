@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { BrowserRoom, browserRoomSize, pidsLimit, SharedToolLists, spareForRoom } from "./browser-room.ts";
+import { BrowserRoom, browserRoomSize, pidsLimit, resolveMaxRunningBrowsers, SharedToolLists, spareForRoom } from "./browser-room.ts";
 
 const files = (map: Record<string, string>) => (path: string) => map[path] ?? null;
 
@@ -55,6 +55,13 @@ describe("how many browsers run at once", () => {
     expect(browserRoomSize({ override: undefined, pids: 1000, memoryBytes: 8 * GiB }, quiet)).toBe(2);
     expect(browserRoomSize({ override: "", pids: 1000, memoryBytes: 8 * GiB }, quiet)).toBe(2);
     expect(quiet).not.toHaveBeenCalled();
+  });
+
+  it("resolves config maxRunning clamped to the safe cap, else env override, else auto cap", () => {
+    expect(resolveMaxRunningBrowsers({ pids: 19105, memoryBytes: 16 * GiB })).toEqual({ maxRunning: 16, safeCap: 16 });
+    expect(resolveMaxRunningBrowsers({ configured: 8, override: "2", pids: 19105, memoryBytes: 16 * GiB })).toEqual({ maxRunning: 8, safeCap: 16 });
+    expect(resolveMaxRunningBrowsers({ configured: 12, pids: 5816, memoryBytes: 5 * GiB })).toEqual({ maxRunning: 5, safeCap: 5 });
+    expect(resolveMaxRunningBrowsers({ override: "6", pids: 19105, memoryBytes: 16 * GiB })).toEqual({ maxRunning: 6, safeCap: 16 });
   });
 });
 
