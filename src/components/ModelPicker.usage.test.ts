@@ -115,6 +115,7 @@ describe("the model button's usage bars", () => {
     const bars = chip().querySelector("[data-usage-bars]");
     expect(bars?.getAttribute("data-usage-bars")).toBe("fine");
     expect(bars?.querySelector("[data-usage-glyph]")?.getAttribute("data-usage-glyph")).toBe("3");
+    expect(bars?.querySelector("[data-usage-percent]")?.textContent).toBe("62%");
     expect(chip().closest("[class*='@container/chathead']")).toBeNull();
     expect(chip().textContent).toContain("Claude: 38% used, resets 3:40 PM");
   });

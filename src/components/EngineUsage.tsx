@@ -331,6 +331,8 @@ export function UsageBars({ engine, model, compact = false, hover = true, classN
   useEffect(() => () => clearTimeout(timer.current), []);
   if (!limit) return null;
   const tone = usageTone(limit);
+  const left = tone === "out" ? 0 : Math.max(0, 100 - Math.round(limit.usedPercent ?? 0));
+  const hideNarrow = compact && tone === "fine" ? "@max-4xl/chathead:hidden" : undefined;
   const later = (next: () => void, ms: number) => {
     clearTimeout(timer.current);
     timer.current = setTimeout(next, ms);
@@ -342,11 +344,22 @@ export function UsageBars({ engine, model, compact = false, hover = true, classN
   const leave = () => later(() => setAnchor(null), HOVER_CLOSE_MS);
   return (
     // An empty title keeps the button's own tooltip from opening over the card.
-    <span ref={spot} title="" data-usage-bars={tone} data-usage-warn={tone === "fine" ? undefined : ""} className={cn("flex shrink-0 items-center", className)}
+    <span ref={spot} title="" data-usage-bars={tone} data-usage-warn={tone === "fine" ? undefined : ""} className={cn("flex shrink-0 items-center gap-1", className)}
       onPointerEnter={enter} onPointerLeave={leave} onPointerDown={() => later(() => setAnchor(null), 0)}
       onClick={ring ? (event) => { event.preventDefault(); event.stopPropagation(); dispatch({ type: "toggleAppSettings", open: true, section: "usage" }); } : undefined}>
-      {ring ? <UsageRing limit={limit} className={compact && tone === "fine" ? "@max-4xl/chathead:hidden" : undefined} />
-        : <UsageGlyph limit={limit} className={compact && tone === "fine" ? "@max-4xl/chathead:hidden" : undefined} />}
+      {ring ? <UsageRing limit={limit} className={hideNarrow} />
+        : <UsageGlyph limit={limit} className={hideNarrow} />}
+      <span
+        aria-hidden="true"
+        data-usage-percent
+        className={cn(
+          "text-[11px] leading-4 tabular-nums",
+          tone === "fine" ? "text-ink-tertiary" : TONE_INK[tone],
+          hideNarrow,
+        )}
+      >
+        {left}%
+      </span>
       <span className="sr-only">{limitLine(limit, Date.now(), ", ")}</span>
       {anchor && createPortal(<UsageCard limit={limit} anchor={anchor} onEnter={() => enter()} onLeave={leave} />, document.body)}
     </span>
