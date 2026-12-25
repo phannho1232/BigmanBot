@@ -187,7 +187,7 @@ function normalizePriceMonitorState(
       ...parsed.config,
       platforms: {
         ...fallback.config.platforms,
-        ...(parsed.config.platforms ?? {}),
+        ...parsed.config.platforms,
       },
     },
     skus: parsed.skus,

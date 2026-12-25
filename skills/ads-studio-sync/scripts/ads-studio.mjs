@@ -258,7 +258,7 @@ function writeDoc(docTitle, state, platform = "tiktok", industry = "general") {
   state.sparkCodes = state.sparkCodes || [];
   state.keywords = state.keywords || [];
   state.promoCampaigns = state.promoCampaigns || [];
-  state.budget = { ...defaultState().budget, ...(state.budget || {}) };
+  state.budget = { ...defaultState().budget, ...state.budget };
   if (!state.selectedBreakEvenSkuId && state.skus[0]?.id) {
     state.selectedBreakEvenSkuId = state.skus[0].id;
   }

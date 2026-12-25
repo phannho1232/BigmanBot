@@ -118,7 +118,7 @@ function writeDoc(docTitle, state, industry = "general") {
   state.lots = state.lots || [];
   state.orders = state.orders || [];
   state.returns = (state.returns || []).map((r) => enforceQuarantine(r, industry));
-  state.rules = { ...defaultState().rules, ...(state.rules || {}) };
+  state.rules = { ...defaultState().rules, ...state.rules };
   const lowThresh = Number(state.rules.lowStockThreshold || 15);
 
   let redCount = 0;

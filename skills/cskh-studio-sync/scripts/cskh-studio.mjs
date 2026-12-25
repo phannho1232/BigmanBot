@@ -150,7 +150,7 @@ function writeDoc(docTitle, state) {
   state.tickets = state.tickets || [];
   state.reviews = state.reviews || [];
   state.quickReplies = state.quickReplies || [];
-  state.sla = { ...defaultState().sla, ...(state.sla || {}) };
+  state.sla = { ...defaultState().sla, ...state.sla };
   const openP0 = state.tickets.filter((t) => t.priority === "P0" && t.status !== "resolved").length;
   const openP1 = state.tickets.filter((t) => t.priority === "P1" && t.status !== "resolved").length;
   const pendingRev = state.reviews.filter((r) => r.status === "pending_3b").length;

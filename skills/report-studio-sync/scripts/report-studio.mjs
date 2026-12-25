@@ -201,10 +201,10 @@ function parseTitle(raw) {
 
 function writeDoc(docTitle, state, platform = "tiktok") {
   state.version = 1;
-  state.metrics = { ...defaultState().metrics, ...(state.metrics || {}) };
+  state.metrics = { ...defaultState().metrics, ...state.metrics };
   state.sources = state.sources || defaultState().sources;
-  state.roomNotes = { ...defaultState().roomNotes, ...(state.roomNotes || {}) };
-  state.health = { ...defaultState().health, ...(state.health || {}) };
+  state.roomNotes = { ...defaultState().roomNotes, ...state.roomNotes };
+  state.health = { ...defaultState().health, ...state.health };
   state.skuMovers = state.skuMovers || [];
   state.actions = state.actions || [];
   state.history = state.history || [];
