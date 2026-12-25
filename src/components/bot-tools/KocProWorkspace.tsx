@@ -919,20 +919,23 @@ export function KocProWorkspace({
               {(overCommissionKocs.length > 0 || isOverSampleCap) && (
                 <div
                   role="alert"
-                  className="flex flex-wrap items-center gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3.5 py-2.5 text-[12px] text-warning"
+                  className="flex flex-wrap items-center gap-2 rounded-xl border border-hairline/60 bg-raised/70 px-3.5 py-2 text-[12px] text-ink"
                 >
-                  <AlertTriangle size={15} className="shrink-0" />
-                  <div className="min-w-0 flex-1">
+                  <AlertTriangle size={14} className="shrink-0 text-warning" />
+                  <div className="min-w-0 flex-1 text-ink-secondary">
                     {overCommissionKocs.length > 0 && (
                       <span>
-                        <strong>Cảnh báo biên lợi nhuận:</strong> Có {overCommissionKocs.length} KOC (
-                        {overCommissionKocs.map((k) => k.name).join(", ")}) đang đặt % hoa hồng cao hơn{" "}
-                        <strong>Trần HH an toàn</strong> của sản phẩm ở Tab 2.{" "}
+                        <strong className="text-warning">Cảnh báo biên lợi nhuận:</strong>{" "}
+                        <strong className="text-ink">{overCommissionKocs.length} KOC</strong>
+                        {overCommissionKocs.length <= 3
+                          ? ` (${overCommissionKocs.map((k) => k.name).join(", ")})`
+                          : ` (${overCommissionKocs.slice(0, 2).map((k) => k.name).join(", ")} và ${overCommissionKocs.length - 2} kênh khác)`}{" "}
+                        đang đặt % hoa hồng cao hơn <strong className="text-ink">Trần HH an toàn</strong> ở Tab 2.{" "}
                       </span>
                     )}
                     {isOverSampleCap && (
                       <span>
-                        <strong>Cảnh báo ngân sách mẫu:</strong> Số mẫu Free đang giữ ({sampleActiveCount}) đã vượt trần{" "}
+                        <strong className="text-warning">Cảnh báo ngân sách mẫu:</strong> Số mẫu Free đang giữ ({sampleActiveCount}) vượt trần{" "}
                         {studio.criteria.weeklySampleCap} mẫu/tuần ở Tab 3.
                       </span>
                     )}

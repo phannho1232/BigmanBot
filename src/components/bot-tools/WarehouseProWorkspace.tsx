@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   Trash2,
   Truck,
+  X,
 } from "lucide-react";
 import { BotAvatar } from "@/components/Avatar";
 import { cn } from "@/lib/cn";
@@ -29,6 +30,7 @@ import {
   enforceReturnQuarantine,
   evaluateFefoLot,
   isUnsafeReturnForRestock,
+  lotEffectiveStock,
   parseWarehouseMemoryDoc,
   readLocalWarehouseStudioState,
   serializeWarehouseMemoryDoc,
@@ -144,17 +146,22 @@ export function WarehouseProWorkspace({
   const [studio, setStudio] = useState<WarehouseStudioState>(() =>
     readLocalWarehouseStudioState(bot.id, botMeta),
   );
-  const [fefoFilter, setFefoFilter] = useState<"all" | FefoTier | "low_stock">("all");
+  const [fefoFilter, setFefoFilter] = useState<
+    "all" | FefoTier | "low_stock" | "in_stock" | "out_of_stock"
+  >("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [visibleLimit, setVisibleLimit] = useState(100);
+  const [alertDismissedKey, setAlertDismissedKey] = useState("");
   const [addingLot, setAddingLot] = useState(false);
   const [addingOrder, setAddingOrder] = useState(false);
   const [addingReturn, setAddingReturn] = useState(false);
 
   const defaultExpiry = useMemo(() => {
+    if (ctx.industry === "general") return "";
     const d = new Date();
     d.setUTCMonth(d.getUTCMonth() + 14);
     return d.toISOString().slice(0, 10);
-  }, []);
+  }, [ctx.industry]);
 
   const [newLot, setNewLot] = useState({
     skuCode: "",
@@ -327,22 +334,38 @@ export function WarehouseProWorkspace({
     });
   };
 
+  const usesExpiryTracking = useMemo(
+    () => ctx.industry !== "general" || studio.lots.some((l) => Boolean(l.expiryDate.trim())),
+    [ctx.industry, studio.lots],
+  );
+
   const evaluatedLots = useMemo(
     () =>
       studio.lots.map((lot) => {
         const fefo = evaluateFefoLot(lot.expiryDate, ctx);
         const metrics = computeLotInventoryMetrics(lot, fefo, studio.rules.saleMultiplier);
-        const isLowStock = lot.posStock < studio.rules.lowStockThreshold;
-        return { lot, fefo, metrics, isLowStock };
+        const effectiveStock = lotEffectiveStock(lot);
+        const isLowStock = effectiveStock < studio.rules.lowStockThreshold;
+        return { lot, fefo, metrics, effectiveStock, isLowStock };
       }),
     [ctx, studio.lots, studio.rules.lowStockThreshold, studio.rules.saleMultiplier],
   );
 
   const filteredLots = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return evaluatedLots.filter(({ lot, fefo, isLowStock }) => {
+    return evaluatedLots.filter(({ lot, fefo, metrics, isLowStock }) => {
       if (fefoFilter === "low_stock" && !isLowStock) return false;
-      if (fefoFilter !== "all" && fefoFilter !== "low_stock" && fefo.tier !== fefoFilter) return false;
+      if (fefoFilter === "in_stock" && metrics.sellableStock <= 0) return false;
+      if (fefoFilter === "out_of_stock" && metrics.sellableStock > 0) return false;
+      if (
+        fefoFilter !== "all" &&
+        fefoFilter !== "low_stock" &&
+        fefoFilter !== "in_stock" &&
+        fefoFilter !== "out_of_stock" &&
+        fefo.tier !== fefoFilter
+      ) {
+        return false;
+      }
       if (
         q &&
         !lot.skuName.toLowerCase().includes(q) &&
@@ -354,6 +377,20 @@ export function WarehouseProWorkspace({
       return true;
     });
   }, [evaluatedLots, fefoFilter, searchQuery]);
+
+  const visibleLots = useMemo(
+    () => filteredLots.slice(0, visibleLimit),
+    [filteredLots, visibleLimit],
+  );
+
+  const inStockCount = useMemo(
+    () => evaluatedLots.filter((item) => item.metrics.sellableStock > 0).length,
+    [evaluatedLots],
+  );
+  const outOfStockCount = useMemo(
+    () => evaluatedLots.filter((item) => item.metrics.sellableStock === 0).length,
+    [evaluatedLots],
+  );
 
   const totalSellable = useMemo(
     () => evaluatedLots.reduce((sum, item) => sum + item.metrics.sellableStock, 0),
@@ -395,24 +432,29 @@ export function WarehouseProWorkspace({
 
   const handleAddLot = () => {
     const cleanName = newLot.skuName.trim();
-    const cleanBatch = newLot.batchNo.trim();
-    if (!cleanName || !cleanBatch) {
-      flashToast("Vui lòng nhập Tên sản phẩm và Số lô (Batch).");
+    const cleanCode = newLot.skuCode.trim() || `SKU-${Date.now().toString(36).toUpperCase().slice(-4)}`;
+    const cleanBatch = newLot.batchNo.trim() || (usesExpiryTracking ? "" : cleanCode);
+    if (!cleanName || (usesExpiryTracking && !cleanBatch)) {
+      flashToast(
+        usesExpiryTracking
+          ? "Vui lòng nhập Tên sản phẩm và Số lô (Batch)."
+          : "Vui lòng nhập Tên sản phẩm / Phân loại.",
+      );
       return;
     }
     const created: WarehouseLot = {
       id: `lot-${Date.now().toString(36)}`,
-      skuCode: newLot.skuCode.trim() || `SKU-${Date.now().toString(36).toUpperCase().slice(-4)}`,
+      skuCode: cleanCode,
       skuName: cleanName,
       spec: newLot.spec.trim() || "Tiêu chuẩn",
-      batchNo: cleanBatch.toUpperCase(),
+      batchNo: (cleanBatch || cleanCode).toUpperCase(),
       expiryDate: newLot.expiryDate,
       posStock: newLot.posStock,
       channelStock: newLot.channelStock,
       reservedOrders: newLot.reservedOrders,
       dailySalesAvg: newLot.dailySalesAvg,
       leadTimeDays: Math.max(1, newLot.leadTimeDays),
-      note: newLot.note.trim() || "Thêm lô thủ công",
+      note: newLot.note.trim() || "Thêm thủ công",
     };
     updateStudio((prev) => ({ ...prev, lots: [created, ...prev.lots] }));
     setAddingLot(false);
@@ -589,12 +631,16 @@ export function WarehouseProWorkspace({
 
   const handleSyncCrossChannelBuffer = () => {
     if (!ctx.peerWarehouseBotMention) return;
-    const summaryLines = evaluatedLots
-      .map(
-        ({ lot, metrics }) =>
-          `- ${lot.skuCode} (${lot.skuName}) · Lô ${lot.batchNo}: Tồn POS=${lot.posStock}, Tồn sàn này=${lot.channelStock}, Khả dụng=${metrics.sellableStock}`,
-      )
-      .join("\n");
+    const preview = evaluatedLots.slice(0, 25);
+    const moreNote =
+      evaluatedLots.length > 25 ? `\n... (và ${evaluatedLots.length - 25} mã khác trong ${WAREHOUSE_MEMORY_PATH})` : "";
+    const summaryLines =
+      preview
+        .map(
+          ({ lot, metrics }) =>
+            `- ${lot.skuCode} (${lot.skuName}): Tồn POS=${lot.posStock}, Tồn sàn=${lot.channelStock}, Khả dụng=${metrics.sellableStock}`,
+        )
+        .join("\n") + moreNote;
     dispatchPromptWithFlush(
       `Hãy dùng coordinate_bots trao đổi ngay với đồng đội ${ctx.peerWarehouseBotMention} để đối chiếu tồn kho POS dùng chung đa sàn (ngưỡng cảnh báo < ${studio.rules.lowStockThreshold} phải giữ đệm ${studio.rules.crossChannelBufferPerSite} đơn vị/sàn chống bán âm kho):\n${summaryLines}\n\nLập phương án cân đối tồn đệm 2 sàn ở chế độ Bản nháp (--draft) trình chủ shop phê duyệt.`,
     );
@@ -611,13 +657,18 @@ export function WarehouseProWorkspace({
   };
 
   const handleSendZaloUrgentAlert = () => {
+    const sampleLow = lowStockLots
+      .slice(0, 15)
+      .map((x) => `${x.lot.skuName} [Tồn ${x.effectiveStock}]`)
+      .join(", ");
+    const extraLow = lowStockLots.length > 15 ? ` và ${lowStockLots.length - 15} mã khác` : "";
     const lowText =
       lowStockLots.length > 0
-        ? `Mã sắp đứt hàng (< ${studio.rules.lowStockThreshold}): ${lowStockLots.map((x) => `${x.lot.skuName} [Tồn POS ${x.lot.posStock}]`).join(", ")}.`
+        ? `Mã sắp đứt hàng (< ${studio.rules.lowStockThreshold}, tổng ${lowStockLots.length} mã): ${sampleLow}${extraLow}.`
         : "Tồn kho chưa có mã dưới ngưỡng khẩn.";
     const slaText =
       slaRiskOrders.length > 0
-        ? `Đơn nguy cơ trễ hạn SLA (${slaRiskOrders.length} đơn): ${slaRiskOrders.map((o) => `${o.orderCode} (${o.cutoffSla})`).join(", ")}.`
+        ? `Đơn nguy cơ trễ hạn SLA (${slaRiskOrders.length} đơn): ${slaRiskOrders.slice(0, 15).map((o) => `${o.orderCode} (${o.cutoffSla})`).join(", ")}.`
         : `Đơn chờ đóng bàn giao trong ca: ${pendingOrderCount} đơn.`;
     dispatchPromptWithFlush(
       `Hãy dùng coordinate_bots bắn ngay cảnh báo vận hành kho khẩn cấp sang ${ctx.zaloAlertBotMention} cho gian hàng ${ctx.brandLabel}:\n- ${slaText}\n- ${lowText}`,
@@ -688,7 +739,9 @@ export function WarehouseProWorkspace({
               )}
             >
               <Boxes size={13} />
-              Tồn Kho Lô & FEFO ({studio.lots.length})
+              {usesExpiryTracking
+                ? `Tồn Kho Lô & FEFO (${numFmt.format(studio.lots.length)})`
+                : `Tồn Kho & Phân Loại (${numFmt.format(studio.lots.length)})`}
             </button>
             <button
               type="button"
@@ -754,24 +807,37 @@ export function WarehouseProWorkspace({
                 <KpiCard
                   label="Tổng tồn khả dụng trên sàn"
                   value={`${numFmt.format(totalSellable)} đv`}
-                  hint={`Theo dõi ${studio.lots.length} lô FEFO (đã trừ đơn chờ & lô khóa)`}
+                  hint={
+                    usesExpiryTracking
+                      ? `Theo dõi ${numFmt.format(studio.lots.length)} lô FEFO (đã trừ đơn chờ & lô khóa)`
+                      : `Theo dõi ${numFmt.format(studio.lots.length)} mã SKU / phân loại (đã trừ đơn chờ)`
+                  }
                   tone="success"
                 />
+                {usesExpiryTracking ? (
+                  <KpiCard
+                    label="Cảnh báo hạn dùng (FEFO)"
+                    value={`${redLots.length} Đỏ · ${orangeLots.length} Cam`}
+                    hint={`Chuẩn ngành: Ngưng xuất khi HSD < ${ctx.redStopMonths} tháng`}
+                    tone={redLots.length > 0 ? "danger" : orangeLots.length > 0 ? "warning" : "ink"}
+                  />
+                ) : (
+                  <KpiCard
+                    label="Trạng thái mở bán SKU"
+                    value={`${numFmt.format(inStockCount)} còn · ${numFmt.format(outOfStockCount)} hết`}
+                    hint="Tự động mở bán không ràng buộc hạn sử dụng"
+                    tone={outOfStockCount > 0 ? "warning" : "success"}
+                  />
+                )}
                 <KpiCard
-                  label="Cảnh báo hạn dùng (FEFO)"
-                  value={`${redLots.length} Đỏ · ${orangeLots.length} Cam`}
-                  hint={`Chuẩn ngành: Ngưng xuất khi HSD < ${ctx.redStopMonths} tháng`}
-                  tone={redLots.length > 0 ? "danger" : orangeLots.length > 0 ? "warning" : "ink"}
-                />
-                <KpiCard
-                  label={`Mã tồn thấp (< ${studio.rules.lowStockThreshold} POS)`}
-                  value={`${lowStockLots.length} lô`}
+                  label={`Mã tồn thấp (< ${studio.rules.lowStockThreshold})`}
+                  value={`${numFmt.format(lowStockLots.length)} mã`}
                   hint={
                     ctx.peerWarehouseBotMention
                       ? `Đa sàn: Giữ đệm ${studio.rules.crossChannelBufferPerSite}/sàn khi < ${studio.rules.lowStockThreshold}`
                       : "Cảnh báo đặt hàng bổ sung trước điểm ROP"
                   }
-                  tone={lowStockLots.length > 0 ? "danger" : "ink"}
+                  tone={lowStockLots.length > 0 ? "warning" : "ink"}
                 />
                 <KpiCard
                   label="Đơn chờ đóng & Cách ly hoàn"
@@ -785,40 +851,76 @@ export function WarehouseProWorkspace({
                 />
               </div>
 
-              {(redLots.length > 0 || lowStockLots.length > 0) && (
-                <div
-                  role="alert"
-                  className="flex flex-wrap items-center gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3.5 py-2.5 text-[12px] text-warning"
-                >
-                  <AlertTriangle size={15} className="shrink-0" />
-                  <div className="min-w-0 flex-1">
-                    {redLots.length > 0 && (
-                      <span>
-                        <strong>Cảnh báo FEFO Đỏ (&lt; {ctx.redStopMonths} tháng):</strong> Có {redLots.length} lô (
-                        {redLots.map((x) => `${x.lot.skuName} [${x.lot.batchNo}]`).join(", ")}) đã tự động khóa khỏi tồn khả dụng — cần khóa tồn trên sàn.{" "}
+              {(redLots.length > 0 || lowStockLots.length > 0) &&
+                alertDismissedKey !== `${redLots.length}:${lowStockLots.length}` && (
+                  <div
+                    role="alert"
+                    className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-hairline/60 bg-raised/70 px-3.5 py-2 text-[12px] text-ink"
+                  >
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                      <span className="inline-flex items-center gap-1.5 font-medium text-warning">
+                        <AlertTriangle size={14} className="shrink-0" />
+                        Cần lưu ý:
                       </span>
-                    )}
-                    {lowStockLots.length > 0 && (
-                      <span>
-                        <strong>Cảnh báo sắp đứt hàng (&lt; {studio.rules.lowStockThreshold}):</strong>{" "}
-                        {lowStockLots.map((x) => `${x.lot.skuName} (POS: ${x.lot.posStock})`).join(", ")}
-                        {ctx.peerWarehouseBotMention
-                          ? ` — bắt buộc giữ đệm ${studio.rules.crossChannelBufferPerSite} hộp/sàn với ${ctx.peerWarehouseBotMention}!`
-                          : "."}
-                      </span>
-                    )}
+                      {redLots.length > 0 && (
+                        <span className="inline-flex flex-wrap items-center gap-1.5 text-ink-secondary">
+                          <span>
+                            <strong className="text-danger">{numFmt.format(redLots.length)} lô</strong> chạm ngưỡng HSD Đỏ (&lt; {ctx.redStopMonths} tháng) đã khóa xuất
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFefoFilter("red");
+                              setVisibleLimit(100);
+                            }}
+                            className="rounded-full border border-danger/40 bg-danger/10 px-2 py-0.5 text-[11px] font-medium text-danger hover:bg-danger/20"
+                          >
+                            Xem lô Đỏ
+                          </button>
+                        </span>
+                      )}
+                      {lowStockLots.length > 0 && (
+                        <span className="inline-flex flex-wrap items-center gap-1.5 text-ink-secondary">
+                          <span>
+                            <strong className="text-ink">{numFmt.format(lowStockLots.length)} mã</strong> có tồn thực tế &lt; {studio.rules.lowStockThreshold}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFefoFilter(fefoFilter === "low_stock" ? "all" : "low_stock");
+                              setVisibleLimit(100);
+                            }}
+                            className="rounded-full border border-hairline/60 bg-card px-2.5 py-0.5 text-[11px] font-medium text-ink hover:bg-ink/[0.06]"
+                          >
+                            {fefoFilter === "low_stock" ? "Hiện tất cả mã" : "Lọc mã tồn thấp"}
+                          </button>
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setAlertDismissedKey(`${redLots.length}:${lowStockLots.length}`)}
+                      title="Ẩn thanh thông báo này"
+                      aria-label="Ẩn thanh thông báo này"
+                      className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-ink-tertiary hover:bg-ink/[0.06] hover:text-ink"
+                    >
+                      <X size={13} />
+                    </button>
                   </div>
-                </div>
-              )}
+                )}
 
               <section className="rounded-2xl border border-hairline/50 bg-card p-4 space-y-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2.5">
                   <div>
                     <h2 className="text-[14px] font-semibold text-ink">
-                      Bảng Tồn Kho Theo Lô, Hạn Sử Dụng (FEFO) & Dự Báo Đứt Hàng (DOI / ROP)
+                      {usesExpiryTracking
+                        ? "Bảng Tồn Kho Theo Lô, Hạn Sử Dụng (FEFO) & Dự Báo Đứt Hàng (DOI / ROP)"
+                        : "Bảng Quản Lý Tồn Kho SKU, Phân Loại & Dự Báo Đứt Hàng (DOI / ROP)"}
                     </h2>
                     <p className="text-[12px] text-ink-secondary">
-                      Lô hết hạn trước xuất trước (FEFO). Sửa trực tiếp Hạn dùng, Tồn POS, Tồn sàn trên từng dòng để tự động tính lại số ngày đủ bán (DOI).
+                      {usesExpiryTracking
+                        ? "Lô hết hạn trước xuất trước (FEFO). Sửa trực tiếp Hạn dùng, Tồn POS, Tồn sàn trên từng dòng để tự động tính lại số ngày đủ bán (DOI)."
+                        : "Sửa trực tiếp Tồn POS, Tồn sàn, Đơn TB/ngày trên từng dòng để tự động tính tồn khả dụng và số ngày đủ bán (DOI)."}
                     </p>
                   </div>
 
@@ -849,21 +951,23 @@ export function WarehouseProWorkspace({
                         Cân đối tồn đệm 2 sàn
                       </button>
                     )}
-                    <button
-                      type="button"
-                      onClick={handleDraftLockRedOrangeLots}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-full border border-warning/40 bg-warning/10 px-3 text-[12px] font-medium text-warning hover:opacity-90"
-                    >
-                      <FileWarning size={13} />
-                      Xử lý lô Cận date / Đỏ ({redLots.length + orangeLots.length})
-                    </button>
+                    {usesExpiryTracking && (
+                      <button
+                        type="button"
+                        onClick={handleDraftLockRedOrangeLots}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-full border border-warning/40 bg-warning/10 px-3 text-[12px] font-medium text-warning hover:opacity-90"
+                      >
+                        <FileWarning size={13} />
+                        Xử lý lô Cận date / Đỏ ({redLots.length + orangeLots.length})
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => setAddingLot((v) => !v)}
                       className="inline-flex h-8 items-center gap-1.5 rounded-full border border-hairline/50 bg-raised px-3 text-[12px] font-medium text-ink hover:bg-raised-hover"
                     >
                       <Plus size={13} />
-                      Thêm lô
+                      {usesExpiryTracking ? "Thêm lô" : "Thêm SKU"}
                     </button>
                     {hasDemoLots && (
                       <button
@@ -943,7 +1047,7 @@ export function WarehouseProWorkspace({
                         onClick={handleAddLot}
                         className="h-9 flex-1 rounded-lg bg-success px-3 text-[12px] font-semibold text-success-ink"
                       >
-                        Lưu lô FEFO
+                        {usesExpiryTracking ? "Lưu lô FEFO" : "Lưu SKU"}
                       </button>
                       <button
                         type="button"
@@ -958,20 +1062,29 @@ export function WarehouseProWorkspace({
 
                 <div className="flex flex-wrap items-center justify-between gap-2.5">
                   <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                    {(
-                      [
-                        { id: "all", label: `Tất cả lô (${evaluatedLots.length})` },
-                        { id: "green", label: `Xanh > 12th (${evaluatedLots.filter((x) => x.fefo.tier === "green").length})` },
-                        { id: "yellow", label: `Vàng 6–12th (${evaluatedLots.filter((x) => x.fefo.tier === "yellow").length})` },
-                        { id: "orange", label: `Cam cận date (${orangeLots.length})` },
-                        { id: "red", label: `Đỏ ngưng xuất (${redLots.length})` },
-                        { id: "low_stock", label: `Tồn thấp < ${studio.rules.lowStockThreshold} (${lowStockLots.length})` },
-                      ] as const
+                    {(usesExpiryTracking
+                      ? ([
+                          { id: "all", label: `Tất cả lô (${numFmt.format(evaluatedLots.length)})` },
+                          { id: "green", label: `Xanh > 12th (${numFmt.format(evaluatedLots.filter((x) => x.fefo.tier === "green").length)})` },
+                          { id: "yellow", label: `Vàng 6–12th (${numFmt.format(evaluatedLots.filter((x) => x.fefo.tier === "yellow").length)})` },
+                          { id: "orange", label: `Cam cận date (${numFmt.format(orangeLots.length)})` },
+                          { id: "red", label: `Đỏ ngưng xuất (${numFmt.format(redLots.length)})` },
+                          { id: "low_stock", label: `Tồn thấp < ${studio.rules.lowStockThreshold} (${numFmt.format(lowStockLots.length)})` },
+                        ] as const)
+                      : ([
+                          { id: "all", label: `Tất cả mã (${numFmt.format(evaluatedLots.length)})` },
+                          { id: "in_stock", label: `Đang còn hàng (${numFmt.format(inStockCount)})` },
+                          { id: "low_stock", label: `Tồn thấp < ${studio.rules.lowStockThreshold} (${numFmt.format(lowStockLots.length)})` },
+                          { id: "out_of_stock", label: `Hết hàng (${numFmt.format(outOfStockCount)})` },
+                        ] as const)
                     ).map((f) => (
                       <button
                         key={f.id}
                         type="button"
-                        onClick={() => setFefoFilter(f.id)}
+                        onClick={() => {
+                          setFefoFilter(f.id);
+                          setVisibleLimit(100);
+                        }}
                         className={cn(
                           "rounded-full px-3 py-1 text-[12px] font-medium whitespace-nowrap transition-colors",
                           fefoFilter === f.id
@@ -989,8 +1102,11 @@ export function WarehouseProWorkspace({
                     <input
                       type="search"
                       value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Tìm SKU, tên SP, số lô..."
+                      onChange={(e) => {
+                        setSearchQuery(e.target.value);
+                        setVisibleLimit(100);
+                      }}
+                      placeholder={usesExpiryTracking ? "Tìm SKU, tên SP, số lô..." : "Tìm mã SKU, tên SP, phân loại..."}
                       className={cn(fieldCls, "h-8 pl-8 text-[12px]")}
                     />
                   </div>
@@ -1001,10 +1117,14 @@ export function WarehouseProWorkspace({
                     <thead>
                       <tr className="border-b border-hairline/50 bg-panel/60 text-ink-secondary">
                         <th className="px-3 py-2.5 font-semibold">Sản phẩm & Mã SKU</th>
-                        <th className="px-3 py-2.5 font-semibold">Quy cách</th>
-                        <th className="px-3 py-2.5 font-semibold">Số lô (Batch)</th>
-                        <th className="px-3 py-2.5 font-semibold">Hạn dùng (EXP)</th>
-                        <th className="px-3 py-2.5 font-semibold">Hạng FEFO</th>
+                        <th className="px-3 py-2.5 font-semibold">Phân loại / Quy cách</th>
+                        {usesExpiryTracking && (
+                          <>
+                            <th className="px-3 py-2.5 font-semibold">Số lô (Batch)</th>
+                            <th className="px-3 py-2.5 font-semibold">Hạn dùng (EXP)</th>
+                            <th className="px-3 py-2.5 font-semibold">Hạng FEFO</th>
+                          </>
+                        )}
                         <th className="px-3 py-2.5 text-right font-semibold">Tồn POS</th>
                         <th className="px-3 py-2.5 text-right font-semibold">Tồn Sàn</th>
                         <th className="px-3 py-2.5 text-right font-semibold">Đơn chờ</th>
@@ -1016,12 +1136,12 @@ export function WarehouseProWorkspace({
                     <tbody>
                       {filteredLots.length === 0 ? (
                         <tr>
-                          <td colSpan={11} className="px-4 py-8 text-center text-ink-secondary">
-                            Chưa có lô hàng nào khớp bộ lọc. Bấm <strong>Giao AI quét tồn kho từ Gian hàng</strong> hoặc <strong>+ Thêm lô</strong> để nạp dữ liệu kho.
+                          <td colSpan={usesExpiryTracking ? 11 : 8} className="px-4 py-8 text-center text-ink-secondary">
+                            Chưa có sản phẩm nào khớp bộ lọc. Bấm <strong>Giao AI quét tồn kho từ Gian hàng</strong> hoặc <strong>+ {usesExpiryTracking ? "Thêm lô" : "Thêm SKU"}</strong> để nạp dữ liệu kho.
                           </td>
                         </tr>
                       ) : (
-                        filteredLots.map(({ lot, fefo, metrics, isLowStock }) => (
+                        visibleLots.map(({ lot, fefo, metrics, isLowStock }) => (
                           <tr key={lot.id} className="border-b border-hairline/40 last:border-b-0 hover:bg-ink/[0.03]">
                             <td className="px-3 py-2.5">
                               <div className="flex items-center gap-1.5 font-semibold text-ink">
@@ -1035,29 +1155,33 @@ export function WarehouseProWorkspace({
                               <div className="font-mono text-[11px] text-ink-secondary">{lot.skuCode}</div>
                             </td>
                             <td className="px-3 py-2.5 text-ink-secondary">{lot.spec}</td>
-                            <td className="px-3 py-2.5">
-                              <input
-                                type="text"
-                                aria-label={`Số lô của ${lot.skuName}`}
-                                value={lot.batchNo}
-                                onChange={(e) => handlePatchLot(lot.id, { batchNo: e.target.value.toUpperCase() })}
-                                className="h-7 w-28 rounded-md border border-hairline/50 bg-inset px-2 font-mono text-[11.5px] font-semibold text-ink outline-none focus:border-accent"
-                              />
-                            </td>
-                            <td className="px-3 py-2.5">
-                              <input
-                                type="date"
-                                aria-label={`Hạn sử dụng lô ${lot.batchNo}`}
-                                value={lot.expiryDate}
-                                onChange={(e) => handlePatchLot(lot.id, { expiryDate: e.target.value })}
-                                className="h-7 rounded-md border border-hairline/50 bg-inset px-2 font-mono text-[11.5px] text-ink outline-none focus:border-accent"
-                              />
-                            </td>
-                            <td className="px-3 py-2.5">
-                              <span className={cn("inline-flex rounded-full border px-2.5 py-0.5 text-[11px] whitespace-nowrap", FEFO_BADGE[fefo.tier])}>
-                                {fefo.label}
-                              </span>
-                            </td>
+                            {usesExpiryTracking && (
+                              <>
+                                <td className="px-3 py-2.5">
+                                  <input
+                                    type="text"
+                                    aria-label={`Số lô của ${lot.skuName}`}
+                                    value={lot.batchNo}
+                                    onChange={(e) => handlePatchLot(lot.id, { batchNo: e.target.value.toUpperCase() })}
+                                    className="h-7 w-28 rounded-md border border-hairline/50 bg-inset px-2 font-mono text-[11.5px] font-semibold text-ink outline-none focus:border-accent"
+                                  />
+                                </td>
+                                <td className="px-3 py-2.5">
+                                  <input
+                                    type="date"
+                                    aria-label={`Hạn sử dụng lô ${lot.batchNo}`}
+                                    value={lot.expiryDate}
+                                    onChange={(e) => handlePatchLot(lot.id, { expiryDate: e.target.value })}
+                                    className="h-7 rounded-md border border-hairline/50 bg-inset px-2 font-mono text-[11.5px] text-ink outline-none focus:border-accent"
+                                  />
+                                </td>
+                                <td className="px-3 py-2.5">
+                                  <span className={cn("inline-flex rounded-full border px-2.5 py-0.5 text-[11px] whitespace-nowrap", FEFO_BADGE[fefo.tier])}>
+                                    {fefo.label}
+                                  </span>
+                                </td>
+                              </>
+                            )}
                             <td className="px-3 py-2.5 text-right">
                               <input
                                 type="number"
@@ -1132,6 +1256,33 @@ export function WarehouseProWorkspace({
                     </tbody>
                   </table>
                 </div>
+
+                {filteredLots.length > visibleLimit && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hairline/40 bg-inset/40 px-3.5 py-2 text-[12px] text-ink-secondary">
+                    <span>
+                      Đang hiển thị <strong className="text-ink">{numFmt.format(visibleLots.length)}</strong> /{" "}
+                      <strong className="text-ink">{numFmt.format(filteredLots.length)}</strong> mã
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setVisibleLimit((cur) => cur + 200)}
+                        className="rounded-full border border-hairline/50 bg-card px-3 py-1 text-[11.5px] font-medium text-ink hover:bg-ink/[0.06]"
+                      >
+                        Xem thêm 200 mã
+                      </button>
+                      {filteredLots.length <= 1500 && (
+                        <button
+                          type="button"
+                          onClick={() => setVisibleLimit(filteredLots.length)}
+                          className="rounded-full border border-hairline/50 bg-card px-3 py-1 text-[11.5px] font-medium text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
+                        >
+                          Hiện tất cả
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
               </section>
             </div>
           )}
@@ -1215,10 +1366,14 @@ export function WarehouseProWorkspace({
                 <div className="flex flex-wrap items-center justify-between gap-2.5">
                   <div>
                     <h2 className="text-[14px] font-semibold text-ink">
-                      Danh Sách Đơn Chờ Đóng Gói, Ghép Lô FEFO & Kiểm Soát Trễ Hạn SLA
+                      {usesExpiryTracking
+                        ? "Danh Sách Đơn Chờ Đóng Gói, Ghép Lô FEFO & Kiểm Soát Trễ Hạn SLA"
+                        : "Danh Sách Đơn Chờ Đóng Gói & Kiểm Soát Hạn Bàn Giao SLA"}
                     </h2>
                     <p className="text-[12px] text-ink-secondary">
-                      Đảm bảo mỗi đơn đều xuất đúng lô hạn gần nhất còn chuẩn FEFO và ghi lại mã video đóng gói 5 bước (lưu ≥ 30 ngày).
+                      {usesExpiryTracking
+                        ? "Đảm bảo mỗi đơn đều xuất đúng lô hạn gần nhất còn chuẩn FEFO và ghi lại mã video đóng gói 5 bước (lưu ≥ 30 ngày)."
+                        : "Theo dõi sát hạn chót bàn giao cho ĐVVC tránh phạt giao trễ và ghi lại mã video đóng gói để đối chiếu khiếu nại."}
                     </p>
                   </div>
 
@@ -1271,7 +1426,7 @@ export function WarehouseProWorkspace({
                     />
                     <input
                       type="text"
-                      placeholder="Sản phẩm & Số lượng (vd: 2x KCN 50ml)"
+                      placeholder="Sản phẩm & Số lượng (vd: 2x Áo sơ mi Size M)"
                       value={newOrder.skuSummary}
                       onChange={(e) => setNewOrder({ ...newOrder, skuSummary: e.target.value })}
                       className={fieldCls}
@@ -1308,7 +1463,9 @@ export function WarehouseProWorkspace({
                       <tr className="border-b border-hairline/50 bg-panel/60 text-ink-secondary">
                         <th className="px-3 py-2.5 font-semibold">Mã đơn hàng</th>
                         <th className="px-3 py-2.5 font-semibold">Sản phẩm & SL</th>
-                        <th className="px-3 py-2.5 font-semibold">Lô xuất chuẩn FEFO</th>
+                        <th className="px-3 py-2.5 font-semibold">
+                          {usesExpiryTracking ? "Lô xuất chuẩn FEFO" : "Mã SKU / Ghi chú kho"}
+                        </th>
                         <th className="px-3 py-2.5 font-semibold">Hạn chót bàn giao (SLA)</th>
                         <th className="px-3 py-2.5 font-semibold">ĐVVC</th>
                         <th className="px-3 py-2.5 font-semibold">Trạng thái xử lý</th>
@@ -1393,6 +1550,33 @@ export function WarehouseProWorkspace({
                     </tbody>
                   </table>
                 </div>
+
+                {filteredLots.length > visibleLimit && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hairline/40 bg-inset/40 px-3.5 py-2 text-[12px] text-ink-secondary">
+                    <span>
+                      Đang hiển thị <strong className="text-ink">{numFmt.format(visibleLots.length)}</strong> /{" "}
+                      <strong className="text-ink">{numFmt.format(filteredLots.length)}</strong> mã
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setVisibleLimit((cur) => cur + 200)}
+                        className="rounded-full border border-hairline/50 bg-card px-3 py-1 text-[11.5px] font-medium text-ink hover:bg-ink/[0.06]"
+                      >
+                        Xem thêm 200 mã
+                      </button>
+                      {filteredLots.length <= 1500 && (
+                        <button
+                          type="button"
+                          onClick={() => setVisibleLimit(filteredLots.length)}
+                          className="rounded-full border border-hairline/50 bg-card px-3 py-1 text-[11.5px] font-medium text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
+                        >
+                          Hiện tất cả
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
               </section>
             </div>
           )}
@@ -1661,6 +1845,33 @@ export function WarehouseProWorkspace({
                     </tbody>
                   </table>
                 </div>
+
+                {filteredLots.length > visibleLimit && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hairline/40 bg-inset/40 px-3.5 py-2 text-[12px] text-ink-secondary">
+                    <span>
+                      Đang hiển thị <strong className="text-ink">{numFmt.format(visibleLots.length)}</strong> /{" "}
+                      <strong className="text-ink">{numFmt.format(filteredLots.length)}</strong> mã
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setVisibleLimit((cur) => cur + 200)}
+                        className="rounded-full border border-hairline/50 bg-card px-3 py-1 text-[11.5px] font-medium text-ink hover:bg-ink/[0.06]"
+                      >
+                        Xem thêm 200 mã
+                      </button>
+                      {filteredLots.length <= 1500 && (
+                        <button
+                          type="button"
+                          onClick={() => setVisibleLimit(filteredLots.length)}
+                          className="rounded-full border border-hairline/50 bg-card px-3 py-1 text-[11.5px] font-medium text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
+                        >
+                          Hiện tất cả
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
               </section>
 
               <section className="rounded-2xl border border-hairline/50 bg-card p-5 space-y-3">

@@ -133,7 +133,8 @@ function writeDoc(docTitle, state, industry = "general") {
     totalSellable += sellable;
     if (fefo.tier === "red") redCount += 1;
     if (fefo.tier === "orange") orangeCount += 1;
-    if (Number(lot.posStock || 0) < lowThresh) lowStockCount += 1;
+    const effStock = Number(lot.posStock || 0) > 0 ? Number(lot.posStock || 0) : Number(lot.channelStock || 0);
+    if (effStock < lowThresh) lowStockCount += 1;
   }
   const waitingOrders = state.orders.filter((o) => o.stage === "waiting_pack" || o.stage === "sla_risk").length;
   const slaRiskOrders = state.orders.filter((o) => o.stage === "sla_risk").length;

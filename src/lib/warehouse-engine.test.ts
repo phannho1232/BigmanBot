@@ -5,6 +5,7 @@ import {
   detectWarehouseBotContext,
   enforceReturnQuarantine,
   evaluateFefoLot,
+  lotEffectiveStock,
   parseWarehouseMemoryDoc,
   serializeWarehouseMemoryDoc,
   suggestFefoBatchForLots,
@@ -38,6 +39,8 @@ describe("warehouse-engine", () => {
     expect(generalEval.tier).toBe("green");
     expect(generalEval.canSell).toBe(true);
     expect(computeLotInventoryMetrics(undatedLot, generalEval).sellableStock).toBe(23);
+    expect(lotEffectiveStock({ posStock: 0, channelStock: 48 })).toBe(48);
+    expect(lotEffectiveStock({ posStock: 12, channelStock: 48 })).toBe(12);
 
     const fashionReturn = enforceReturnQuarantine(
       {

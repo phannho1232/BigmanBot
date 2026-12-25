@@ -273,6 +273,10 @@ export interface LotInventoryMetrics {
   rop: number;
 }
 
+export function lotEffectiveStock(lot: Pick<WarehouseLot, "posStock" | "channelStock">): number {
+  return lot.posStock > 0 ? lot.posStock : lot.channelStock;
+}
+
 export function computeLotInventoryMetrics(
   lot: Pick<WarehouseLot, "channelStock" | "reservedOrders" | "dailySalesAvg" | "leadTimeDays">,
   fefo: Pick<FefoEvaluation, "canSell">,
@@ -452,7 +456,7 @@ export function serializeWarehouseMemoryDoc(
     totalSellable += metrics.sellableStock;
     if (fefo.tier === "red") redCount += 1;
     if (fefo.tier === "orange") orangeCount += 1;
-    if (lot.posStock < cleanState.rules.lowStockThreshold) lowStockCount += 1;
+    if (lotEffectiveStock(lot) < cleanState.rules.lowStockThreshold) lowStockCount += 1;
   }
   const waitingOrders = cleanState.orders.filter(
     (o) => o.stage === "waiting_pack" || o.stage === "sla_risk",
