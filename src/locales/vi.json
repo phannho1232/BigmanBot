@@ -7503,6 +7503,8 @@
   "limits.gauge.out": "Hạn mức {window} · đã hết",
   "limits.gauge.resets": "Đặt lại {time}",
   "limits.gauge.week": "Tuần",
+  "limits.hideDetail": "Ẩn chi tiết",
+  "limits.showDetail": "Xem chi tiết",
   "limits.grokBuildUnavailable": "Grok Build không cung cấp hạn mức còn lại cho Bigman Bot. Bạn có thể xem trên bảng điều khiển tài khoản Cursor của mình.",
   "limits.grokBuildUsageLink": "Mở bảng điều khiển Cursor",
   "limits.marker": "{engine} đặt lại {time}",

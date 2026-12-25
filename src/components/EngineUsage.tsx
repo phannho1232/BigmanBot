@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type SyntheticEvent } from "react";
 import { createPortal } from "react-dom";
-import { CircleDashed } from "lucide-react";
+import { ChevronDown, CircleDashed } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { useComposerLayout } from "@/lib/composer-layout";
@@ -197,7 +197,7 @@ function unavailableUsage(instances: readonly InstanceInfo[], limits: readonly E
 
 /** When the usage was last read, each window's share left with its reset and a track filled by use; at the limit, how it
  * clears and a fresh check. */
-export function UsageRows({ limit }: { limit: EngineLimit }) {
+export function UsageRows({ limit, detail, onToggleDetail }: { limit: EngineLimit; detail?: boolean; onToggleDetail?: () => void }) {
   const [checking, setChecking] = useState(false);
   const dispatch = useStoreDispatch();
   const now = Date.now();
@@ -205,9 +205,23 @@ export function UsageRows({ limit }: { limit: EngineLimit }) {
   const checkedAt = unavailable ? 0 : limit.checkedAt ?? limitsCheckedAt();
   return (
     <div data-usage-rows className="flex flex-col gap-2.5">
-      <div className="flex items-baseline justify-between gap-3">
+      <div className="flex items-baseline justify-between gap-2">
         <span className="min-w-0 truncate text-[13px] font-semibold leading-[18px] text-ink">{t("limits.cardTitle", { engine: limit.name })}</span>
-        {checkedAt > 0 && <span data-usage-checked className="shrink-0 text-[12px] leading-4 text-ink-tertiary">{t("limits.checked", { when: threadUpdatedLabel(checkedAt, now) })}</span>}
+        <div className="flex shrink-0 items-baseline gap-2">
+          {onToggleDetail && (
+            <button
+              type="button"
+              data-usage-detail-toggle
+              aria-expanded={detail}
+              onClick={onToggleDetail}
+              className="inline-flex items-center gap-1 rounded-full border border-ink/15 bg-ink/[0.06] px-2 py-0.5 text-[11px] font-medium leading-4 text-ink transition-colors hover:border-ink/25 hover:bg-ink/[0.12]"
+            >
+              <span>{detail ? t("limits.hideDetail") : t("limits.showDetail")}</span>
+              <ChevronDown size={11} aria-hidden="true" className={cn("text-ink-secondary transition-transform", detail && "rotate-180")} />
+            </button>
+          )}
+          {checkedAt > 0 && <span data-usage-checked className="shrink-0 text-[12px] leading-4 text-ink-tertiary">{t("limits.checked", { when: threadUpdatedLabel(checkedAt, now) })}</span>}
+        </div>
       </div>
       {unavailable ? (
         <p data-usage-unavailable-reason className="text-[12px] leading-4 text-ink-tertiary">
@@ -264,13 +278,16 @@ export function UsageRows({ limit }: { limit: EngineLimit }) {
 
 /** One AI's rows, the bot's own to begin with. When another connected AI reports usage too, a ring for each sits above
  * the rows, and pressing a ring shows that AI's rows. */
-function UsageOverview({ engine }: { engine: string | undefined }) {
+function UsageOverview({ engine, model, detail, onToggleDetail }: { engine: string | undefined; model?: string; detail?: boolean; onToggleDetail?: () => void }) {
   const instances = useStoreSelector((state) => state.instances);
   const reported = useEngineLimits().filter(reportsUsage);
   const unavailable = unavailableUsage(instances, reported);
   const limits: EngineLimit[] = [...reported, ...unavailable];
   const [picked, setPicked] = useState<string>();
   const shown = limits.find((limit) => limit.engine === picked) ?? limits.find((limit) => limit.engine === engine);
+  const filteredLimit = shown && model && shown.engine === engine ? limitForModel(shown, model) : shown;
+  const hasMoreRows = Boolean(shown && filteredLimit && (filteredLimit.windows?.length ?? 0) < (shown.windows?.length ?? 0));
+  const visibleLimit = detail === false && hasMoreRows ? filteredLimit : shown;
   const now = Date.now();
   return (
     <div className="flex flex-col gap-2.5">
@@ -291,7 +308,7 @@ function UsageOverview({ engine }: { engine: string | undefined }) {
           })}
         </div>
       )}
-      {shown && <UsageRows limit={shown} />}
+      {visibleLimit && <UsageRows limit={visibleLimit} detail={detail} onToggleDetail={hasMoreRows ? onToggleDetail : undefined} />}
     </div>
   );
 }
@@ -331,6 +348,8 @@ export function UsageBars({ engine, model, compact = false, hover = true, classN
   useEffect(() => () => clearTimeout(timer.current), []);
   if (!limit) return null;
   const tone = usageTone(limit);
+  const left = tone === "out" ? 0 : Math.max(0, 100 - Math.round(limit.usedPercent ?? 0));
+  const hideNarrow = compact && tone === "fine" ? "@max-4xl/chathead:hidden" : undefined;
   const later = (next: () => void, ms: number) => {
     clearTimeout(timer.current);
     timer.current = setTimeout(next, ms);
@@ -342,11 +361,22 @@ export function UsageBars({ engine, model, compact = false, hover = true, classN
   const leave = () => later(() => setAnchor(null), HOVER_CLOSE_MS);
   return (
     // An empty title keeps the button's own tooltip from opening over the card.
-    <span ref={spot} title="" data-usage-bars={tone} data-usage-warn={tone === "fine" ? undefined : ""} className={cn("flex shrink-0 items-center", className)}
+    <span ref={spot} title="" data-usage-bars={tone} data-usage-warn={tone === "fine" ? undefined : ""} className={cn("flex shrink-0 items-center gap-1", className)}
       onPointerEnter={enter} onPointerLeave={leave} onPointerDown={() => later(() => setAnchor(null), 0)}
       onClick={ring ? (event) => { event.preventDefault(); event.stopPropagation(); dispatch({ type: "toggleAppSettings", open: true, section: "usage" }); } : undefined}>
-      {ring ? <UsageRing limit={limit} className={compact && tone === "fine" ? "@max-4xl/chathead:hidden" : undefined} />
-        : <UsageGlyph limit={limit} className={compact && tone === "fine" ? "@max-4xl/chathead:hidden" : undefined} />}
+      {ring ? <UsageRing limit={limit} className={hideNarrow} />
+        : <UsageGlyph limit={limit} className={hideNarrow} />}
+      <span
+        aria-hidden="true"
+        data-usage-percent
+        className={cn(
+          "text-[11px] leading-4 tabular-nums",
+          tone === "fine" ? "text-ink-tertiary" : TONE_INK[tone],
+          hideNarrow,
+        )}
+      >
+        {left}%
+      </span>
       <span className="sr-only">{limitLine(limit, Date.now(), ", ")}</span>
       {anchor && createPortal(<UsageCard limit={limit} anchor={anchor} onEnter={() => enter()} onLeave={leave} />, document.body)}
     </span>
@@ -357,11 +387,15 @@ export function UsageBars({ engine, model, compact = false, hover = true, classN
 export const USAGE_WARN_WIDENS = "@max-4xl/chathead:has-[[data-usage-warn]]:w-auto @max-4xl/chathead:has-[[data-usage-warn]]:gap-1.5 @max-4xl/chathead:has-[[data-usage-warn]]:px-2";
 
 /** The rows at the top of the open model menu, with a ring for every connected AI that reports usage. */
-export function UsageMenuRows({ engine }: { engine: string | undefined }) {
+export function UsageMenuRows({ engine, model, detail, onToggleDetail }: { engine: string | undefined; model?: string; detail?: boolean; onToggleDetail?: () => void }) {
   const instances = useStoreSelector((state) => state.instances);
   const limits = useEngineLimits();
   if (!limits.some(reportsUsage) && !unavailableUsage(instances, limits).length) return null;
-  return <div data-usage-menu className="shrink-0 border-b-[0.5px] border-ink/10 px-3.5 py-2.5"><UsageOverview engine={engine} /></div>;
+  return (
+    <div data-usage-menu className="shrink-0 border-b-[0.5px] border-ink/10 px-3.5 py-2.5">
+      <UsageOverview engine={engine} model={model} detail={detail} onToggleDetail={onToggleDetail} />
+    </div>
+  );
 }
 
 /** Under Simple's AI row at the limit only: the gauges cannot say how the limit clears, or check it again. */

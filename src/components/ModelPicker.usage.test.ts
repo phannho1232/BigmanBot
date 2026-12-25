@@ -115,6 +115,7 @@ describe("the model button's usage bars", () => {
     const bars = chip().querySelector("[data-usage-bars]");
     expect(bars?.getAttribute("data-usage-bars")).toBe("fine");
     expect(bars?.querySelector("[data-usage-glyph]")?.getAttribute("data-usage-glyph")).toBe("3");
+    expect(bars?.querySelector("[data-usage-percent]")?.textContent).toBe("62%");
     expect(chip().closest("[class*='@container/chathead']")).toBeNull();
     expect(chip().textContent).toContain("Claude: 38% used, resets 3:40 PM");
   });
@@ -356,5 +357,51 @@ describe("the model menu's usage rings", () => {
     const studentRings = rings(menu).filter((ring) => ring.dataset.usageEngine === "student");
     expect(studentRings).toHaveLength(1);
     expect(studentRings[0]!.hasAttribute("data-usage-unavailable")).toBe(false);
+  });
+
+  it("hides secondary Antigravity meters until Show detail is clicked while keeping the model picker visible", async () => {
+    const antigravity: InstanceInfo = {
+      ...claude,
+      instanceId: "antigravity",
+      driverKind: "antigravity",
+      displayName: "Antigravity",
+      models: {
+        default: "gemini-3.8",
+        options: [{ id: "gemini-3.8", label: "Gemini 3.8", provider: "Google" }],
+      },
+    };
+    fixture.instances = [antigravity];
+    remember([{
+      ...usage(7),
+      engine: "antigravity",
+      name: "Antigravity",
+      driver: "antigravity",
+      meter: "Gemini Models",
+      windows: [
+        { window: "weekly", usedPercent: 5, resetsAt: RESET, meter: "Gemini Models" },
+        { window: "5-hour", usedPercent: 7, resetsAt: RESET, meter: "Gemini Models" },
+        { window: "weekly", usedPercent: 100, resetsAt: RESET, meter: "Claude and GPT models" },
+        { window: "5-hour", usedPercent: 0, resetsAt: RESET, meter: "Claude and GPT models" },
+      ],
+    }]);
+    flushSync(() => root.render(createElement(ModelPicker, {
+      bot: { ...scout, modelSelection: { instanceId: "antigravity", model: "gemini-3.8" } }, threadId: scout.threadId,
+    })));
+    flushSync(() => chip().click());
+    await settle();
+    const menu = document.querySelector<HTMLElement>("[data-model-picker-content]")!;
+    const toggle = menu.querySelector<HTMLButtonElement>("[data-usage-detail-toggle]")!;
+    expect(toggle.textContent).toBe("Show detail");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect([...menu.querySelectorAll("[data-usage-row] > div > span:first-child")].map((label) => label.textContent))
+      .toEqual(["Gemini Models weekly", "Gemini Models 5-hour"]);
+    expect(menu.querySelector("[data-model-refresh]")).not.toBeNull();
+
+    flushSync(() => toggle.click());
+    expect(toggle.textContent).toBe("Hide detail");
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect([...menu.querySelectorAll("[data-usage-row] > div > span:first-child")].map((label) => label.textContent))
+      .toEqual(["Gemini Models weekly", "Gemini Models 5-hour", "Claude and GPT models weekly", "Claude and GPT models 5-hour"]);
+    expect(menu.querySelector("[data-model-refresh]")).not.toBeNull();
   });
 });
