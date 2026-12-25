@@ -216,6 +216,10 @@ export function ModelPicker({
   const { dispatch: storeDispatch, refreshInstances, refreshModels: refreshInstanceModels } = useStoreActions(), state = useStoreSelector((s) => ({ instances: s.instances, modelVariantSessions: s.modelVariantSessions, profile: s.bots.find((candidate) => candidate.id === shown.id) }), sameFields);
   const usedInstances = useStoreSelector(usedInstanceIds, sameIds);
   const [open, setOpen] = useState(false);
+  const [showDetail, setShowDetail] = useState(false);
+  useEffect(() => {
+    if (!open) setShowDetail(false);
+  }, [open]);
   const { bot, dispatch } = useAiSwitch({ bot: shown, threadId, contained, dispatch: storeDispatch, setOpen: (next) => (next ? openMenu() : setOpen(false)) });
   const locked = lockedWhileBusy(state, bot, contained, threadId);
   const motion = useMenuMotion(open && !locked);
@@ -926,7 +930,14 @@ export function ModelPicker({
       } : { width: popoverWidth }}
       className={cn("menu-surface z-[80] flex flex-col overflow-hidden", motion.className)}
     >
-      {(bot.busy || !simpleMenu) && <UsageMenuRows engine={selection.instanceId} />}
+      {(bot.busy || !simpleMenu) && (
+        <UsageMenuRows
+          engine={selection.instanceId}
+          model={selection.model}
+          detail={showDetail}
+          onToggleDetail={() => setShowDetail((current) => !current)}
+        />
+      )}
       {bot.busy ? <BusyModelMenu bot={shown} threadId={threadId} variants={Boolean(active?.capabilities?.modelVariants)} /> : simpleMenu ? (
         <SimpleModelMenu
           menu={simpleMenu}

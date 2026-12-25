@@ -7503,6 +7503,8 @@
   "limits.gauge.out": "{window} limit · none left",
   "limits.gauge.resets": "Resets {time}",
   "limits.gauge.week": "Week",
+  "limits.hideDetail": "Hide detail",
+  "limits.showDetail": "Show detail",
   "limits.grokBuildUnavailable": "Grok Build doesn't provide remaining usage to MausBot. Cursor shows it on your account's dashboard.",
   "limits.grokBuildUsageLink": "Open the Cursor dashboard",
   "limits.marker": "{engine} resets {time}",
