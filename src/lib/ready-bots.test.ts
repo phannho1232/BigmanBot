@@ -154,6 +154,29 @@ describe("E-Commerce Pricing Pro ready-made bot", () => {
     expect(template.memory["memory/pricing-profile.md"]).toContain("COGS");
     expect(template.routines.some((routine) => routine.name.includes("Rà soát biên lợi nhuận") && routine.enabled === false)).toBe(true);
   });
+
+  it("ships all 6 multi-industry E-Commerce Studio ready-made bots with bundled sync skills and zero private brand data", () => {
+    const studioPairs: ReadonlyArray<[string, string, string]> = [
+      ["ecommerce-warehouse", "warehouse-studio-sync", "scripts/warehouse-studio.mjs"],
+      ["ecommerce-cskh", "cskh-studio-sync", "scripts/cskh-studio.mjs"],
+      ["ecommerce-koc", "koc-studio-sync", "scripts/koc-studio.mjs"],
+      ["ecommerce-ads", "ads-studio-sync", "scripts/ads-studio.mjs"],
+      ["ecommerce-report", "report-studio-sync", "scripts/report-studio.mjs"],
+      ["ecommerce-price-monitor", "price-monitor-studio-sync", "scripts/price-monitor-studio.mjs"],
+    ];
+
+    for (const [botId, skillName, scriptPath] of studioPairs) {
+      const bot = readyBot(botId);
+      expect(bot, botId).toBeDefined();
+      expect(bot!.category).toBe("sales");
+      expect(bot!.skills).toHaveLength(1);
+      const skill = bot!.skills![0]!;
+      expect(skill.name).toBe(skillName);
+      expect(skill.enabled).toBe(true);
+      expect(skill.files?.map((f) => f.path)).toContain(scriptPath);
+      expect(bot!.soul).toContain(skillName);
+    }
+  });
 });
 
 describe("the checked-work pair", () => {

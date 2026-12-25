@@ -1,5 +1,5 @@
 export type PricePlatform = "shopee" | "tiktok" | "lazada";
-export type PriceBrand = "Kangnam" | "Ronas" | "Eundan" | "Khác";
+export type PriceBrand = string;
 export type ViolationSeverity = "critical" | "medium" | "low";
 export type ViolationStatus = "new" | "warned" | "resolved";
 export type PriceComparisonRule = "listed_price" | "after_shop_voucher";
@@ -73,7 +73,7 @@ export interface PriceEvaluationResult {
   severity: ViolationSeverity;
 }
 
-const STORAGE_PREFIX = "bigman_price_monitor_studio_v1:";
+const STORAGE_PREFIX = "bigman_price_monitor_studio_v2:";
 export const PRICE_MONITOR_MEMORY_PATH = "memory/price-monitor-studio.md";
 
 export const PLATFORM_LABELS: Record<PricePlatform, string> = {
@@ -159,110 +159,9 @@ export function createDefaultPriceMonitorState(): PriceMonitorStudioState {
         "Chỉ đăng nhập 1 tài khoản mua hàng phụ (Shopee / TikTok Shop) trong trình duyệt của bot để tra cứu giá — tuyệt đối không đăng nhập nick quản trị gian hàng chính.",
       lastScanAt: null,
     },
-    skus: [
-      {
-        id: "sku-demo-1",
-        demo: true,
-        brand: "Eundan",
-        name: "Vitamin C Korea Eundan 1000mg (Hộp 60 viên)",
-        skuCode: "EUNDAN-C60",
-        keywords: "vitamin c eundan 1000mg 60 vien",
-        floorPrice: 220000,
-        tolerancePct: 0,
-        active: true,
-      },
-      {
-        id: "sku-demo-2",
-        demo: true,
-        brand: "Ronas",
-        name: "Tế Bào Gốc Ronas Stem Cell Solution (Hộp 10 ống)",
-        skuCode: "RONAS-SC10",
-        keywords: "te bao goc ronas stem cell 10 ong",
-        floorPrice: 450000,
-        tolerancePct: 0,
-        active: true,
-      },
-    ],
-    violations: [
-      {
-        id: "vio-demo-1",
-        demo: true,
-        detectedAt: "Dữ liệu mẫu minh họa",
-        platform: "shopee",
-        brand: "Eundan",
-        skuId: "sku-demo-1",
-        productName: "Vitamin C Korea Eundan 1000mg (Hộp 60 viên)",
-        shopName: "Shop Mỹ Phẩm Xách Tay Giá Sỉ (Mẫu)",
-        listedPrice: 179000,
-        floorPrice: 220000,
-        diffAmount: 41000,
-        diffPct: 18.6,
-        severity: "critical",
-        productUrl: "https://shopee.vn",
-        evidenceImage: "",
-        note: "Ca minh họa — bấm 'Xóa dữ liệu mẫu' hoặc nhập bảng giá sàn thật rồi bấm 'Quét phá giá ngay'.",
-        status: "new",
-        zaloAlerted: false,
-      },
-    ],
-    whitelist: [
-      {
-        id: "wl-1",
-        shopName: "Kangnam Store",
-        brand: "Kangnam",
-        platform: "all",
-        role: "official",
-        note: "Gian hàng chính hãng",
-      },
-      {
-        id: "wl-2",
-        shopName: "Mỹ phẩm Kangnam",
-        brand: "Kangnam",
-        platform: "all",
-        role: "official",
-        note: "Gian hàng chính hãng",
-      },
-      {
-        id: "wl-3",
-        shopName: "Ronas",
-        brand: "Ronas",
-        platform: "all",
-        role: "official",
-        note: "Gian hàng chính hãng",
-      },
-      {
-        id: "wl-4",
-        shopName: "Ronas Official",
-        brand: "Ronas",
-        platform: "all",
-        role: "official",
-        note: "Gian hàng chính hãng",
-      },
-      {
-        id: "wl-5",
-        shopName: "Eundan",
-        brand: "Eundan",
-        platform: "all",
-        role: "official",
-        note: "Gian hàng chính hãng",
-      },
-      {
-        id: "wl-6",
-        shopName: "Korea Eundan",
-        brand: "Eundan",
-        platform: "all",
-        role: "official",
-        note: "Gian hàng chính hãng",
-      },
-      {
-        id: "wl-7",
-        shopName: "Korea Eundan Official",
-        brand: "Eundan",
-        platform: "all",
-        role: "official",
-        note: "Gian hàng chính hãng",
-      },
-    ],
+    skus: [],
+    violations: [],
+    whitelist: [],
   };
 }
 

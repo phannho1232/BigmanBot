@@ -8,30 +8,35 @@ import {
 } from "./koc-engine";
 
 describe("koc-engine", () => {
-  it("resolves platform, sibling Ads bot mention, and locked legal firewall for all 4 shops", () => {
-    const ttKangnam = detectKocBotContext({ name: "Book KOC · TikTok Kangnam" });
-    expect(ttKangnam.platform).toBe("tiktok");
-    expect(ttKangnam.adsBotMention).toBe("@Quản Lý Quảng Cáo · TikTok Kangnam");
-    expect(ttKangnam.lockedLegalFirewall).toContain("LUẬT MỸ PHẨM");
+  it("defaults to neutral multi-industry Zone B affiliate rules while activating cosmetics or TPBVSK firewalls when configured", () => {
+    const generalTikTok = detectKocBotContext({ name: "Booking KOC TikTok" });
+    expect(generalTikTok.platform).toBe("tiktok");
+    expect(generalTikTok.adsBotMention).toBe("Bộ phận Quảng Cáo TikTok");
+    expect(generalTikTok.lockedLegalFirewall).toContain("QUY TẮC NỘI DUNG AFFILIATE & VÙNG B SÀN");
+    expect(generalTikTok.lockedLegalFirewall).not.toContain("LUẬT MỸ PHẨM");
 
-    const ttRonas = detectKocBotContext({ name: "Book KOC · TikTok Ronas" });
-    expect(ttRonas.platform).toBe("tiktok");
-    expect(ttRonas.adsBotMention).toBe("@Quản Lý Quảng Cáo · TikTok Ronas");
-    expect(ttRonas.lockedLegalFirewall).toContain("LUẬT MỸ PHẨM");
+    const defaultState = createDefaultKocStudioState({ name: "Booking KOC TikTok" });
+    expect(defaultState.skus).toEqual([]);
+    expect(defaultState.kocs).toEqual([]);
 
-    const ttEundan = detectKocBotContext({ name: "Book KOC · TikTok Eundan" });
-    expect(ttEundan.platform).toBe("tiktok");
-    expect(ttEundan.adsBotMention).toBe("@Quản Lý Quảng Cáo · TikTok Eundan");
-    expect(ttEundan.lockedLegalFirewall).toContain("Thực phẩm này không phải là thuốc");
+    const ttCosmetics = detectKocBotContext({
+      name: "Book KOC · TikTok",
+      soul: "Booking KOC ngành mỹ phẩm skincare",
+    });
+    expect(ttCosmetics.platform).toBe("tiktok");
+    expect(ttCosmetics.lockedLegalFirewall).toContain("LUẬT MỸ PHẨM");
 
-    const spEundan = detectKocBotContext({ name: "Book KOC · Shopee Eundan" });
-    expect(spEundan.platform).toBe("shopee");
-    expect(spEundan.adsBotMention).toBe("@Quản Lý Quảng Cáo · Shopee Eundan");
-    expect(spEundan.lockedLegalFirewall).toContain("Thực phẩm này không phải là thuốc");
+    const spTpbvsk = detectKocBotContext({
+      name: "Book KOC · Shopee",
+      soul: "Booking KOC ngành TPBVSK trên Shopee AMS",
+    });
+    expect(spTpbvsk.platform).toBe("shopee");
+    expect(spTpbvsk.adsBotMention).toBe("Bộ phận Quảng Cáo Shopee");
+    expect(spTpbvsk.lockedLegalFirewall).toContain("Thực phẩm này không phải là thuốc");
   });
 
   it("enforces locked legal firewall while preserving custom shop notes across round-trip serialization", () => {
-    const meta = { name: "Book KOC · TikTok Eundan" };
+    const meta = { name: "Book KOC · TikTok", soul: "Booking KOC TPBVSK" };
     const ctx = detectKocBotContext(meta);
     const initial = createDefaultKocStudioState(meta);
     initial.templates.customLegalNote = "Không quay nền tối và không nhắc tên đối thủ.";

@@ -1,6 +1,6 @@
 export type AdsPlatform = "tiktok" | "shopee";
-export type AdsIndustry = "cosmetics" | "tpbvsk";
-export type AdsBrandKey = "kangnam" | "ronas" | "eundan" | "generic";
+export type AdsIndustry = "general" | "cosmetics" | "tpbvsk";
+export type AdsBrandKey = "generic";
 
 export type AdsCampaignFormat =
   | "gmv_max"
@@ -300,20 +300,23 @@ export interface AdsGuardrailScanResult {
   violations: AdsGuardrailViolation[];
 }
 
-const STORAGE_PREFIX = "bigman_ads_studio_v1:";
+const STORAGE_PREFIX = "bigman_ads_studio_v2:";
 export const ADS_MEMORY_PATH = "memory/ads-studio.md";
 
 export const MANDATORY_ADS_TPBVSK_DISCLAIMER =
   "Thực phẩm này không phải là thuốc và không có tác dụng thay thế thuốc chữa bệnh.";
 
+const GENERAL_ADS_FIREWALL =
+  "KỶ LUẬT QUẢNG CÁO SÀN & TƯỜNG LỬA VÙNG B (KHÓA CỨNG): (1) Draft-First: AI chỉ kiểm toán và lưu Bản nháp ngân sách, Target ROI & chiến dịch khuyến mãi sàn, chờ chủ shop duyệt trước khi áp dụng. (2) Không tăng ngân sách cho SKU tồn kho thấp dưới ngưỡng an toàn. (3) Không cam kết phóng đại sai sự thật, không dùng video dính watermark sàn đối thủ và cấm chèn SĐT, Zalo, FB, link ngoài hoặc mã QR riêng.";
+
 const COSMETICS_ADS_FIREWALL =
-  "KỶ LUẬT ADS & ĐĂNG KÊNH MỸ PHẨM (KHÓA CỨNG): (1) Draft-First: AI chỉ kiểm toán và lưu Bản nháp trên TikTok Ads / TikTok Studio / Khuyến mãi sàn, KHÔNG tự bấm Xuất bản, xác nhận giá Campaign hoặc tăng ngân sách vượt trần khi chưa duyệt. (2) Cấm tăng thầu SKU tồn thấp (<= 18 hoặc DOI < 7 ngày chưa xác nhận @Kho Vận). (3) Cấm tuyệt đối chữ trên video, lời thoại & caption có từ: đặc trị, chữa khỏi, kem trị nám, trị sẹo rỗ, cam kết 100%, trắng cấp tốc, ghép Before-After, cảnh lăn kim chảy máu/vết thương hở. (4) Tường lửa VÙNG B: cấm SĐT, Zalo, FB, link ngoài, QR riêng hoặc nhắc tên/logo Shopee.";
+  "KỶ LUẬT ADS & ĐĂNG KÊNH MỸ PHẨM (KHÓA CỨNG): (1) Draft-First: AI chỉ kiểm toán và lưu Bản nháp trên TikTok Ads / TikTok Studio / Khuyến mãi sàn, KHÔNG tự bấm Xuất bản, xác nhận giá Campaign hoặc tăng ngân sách vượt trần khi chưa duyệt. (2) Cấm tăng thầu SKU tồn thấp (<= 18 hoặc DOI < 7 ngày chưa xác nhận Kho Vận). (3) Cấm tuyệt đối chữ trên video, lời thoại & caption có từ: đặc trị, chữa khỏi, kem trị nám, trị sẹo rỗ, cam kết 100%, trắng cấp tốc, ghép Before-After, cảnh lăn kim chảy máu/vết thương hở. (4) Tường lửa VÙNG B: cấm SĐT, Zalo, FB, link ngoài, QR riêng hoặc nhắc tên/logo Shopee.";
 
 const TPBVSK_TIKTOK_ADS_FIREWALL =
-  "KỶ LUẬT ADS & ĐĂNG KÊNH TPBVSK TIKTOK SHOP (KHÓA CỨNG): (1) Draft-First: AI chỉ lưu Bản nháp trên TikTok Ads / TikTok Studio / Chiến dịch sàn, chờ chủ shop duyệt trước khi đăng/tăng ngân sách. (2) Bắt buộc chèn rõ trên video & caption câu: \"Thực phẩm này không phải là thuốc và không có tác dụng thay thế thuốc chữa bệnh.\" (Số ĐKSP 27/2025/ĐKSP). (3) Cấm dùng từ thuốc chữa, đặc trị, trị cảm cúm, ngừa virus 100%, thay thuốc bác sĩ hoặc mặc áo blouse giả danh y tế. (4) Tường lửa VÙNG B: cấm SĐT, Zalo, FB, link ngoài, QR riêng hoặc video dính logo Shopee.";
+  "KỶ LUẬT ADS & ĐĂNG KÊNH TPBVSK TIKTOK SHOP (KHÓA CỨNG): (1) Draft-First: AI chỉ lưu Bản nháp trên TikTok Ads / TikTok Studio / Chiến dịch sàn, chờ chủ shop duyệt trước khi đăng/tăng ngân sách. (2) Bắt buộc chèn rõ trên video & caption câu: \"Thực phẩm này không phải là thuốc và không có tác dụng thay thế thuốc chữa bệnh.\" (3) Cấm dùng từ thuốc chữa, đặc trị, trị cảm cúm, ngừa virus 100%, thay thuốc bác sĩ hoặc mặc áo blouse giả danh y tế. (4) Tường lửa VÙNG B: cấm SĐT, Zalo, FB, link ngoài, QR riêng hoặc video dính logo Shopee.";
 
 const TPBVSK_SHOPEE_ADS_FIREWALL =
-  "KỶ LUẬT SHOPEE ADS TPBVSK & TACOS (KHÓA CỨNG): (1) Draft-First: AI chỉ lọc báo cáo từ khóa, chiến dịch & khuyến mãi sàn ở chế độ Bản nháp, KHÔNG tự nạp ví, tự gửi giá Flash Sale hay tăng ngân sách vượt trần ngày. (2) Giữ TACOS toàn shop <= 10%–12%, luôn bảo vệ Top 1 từ khóa thương hiệu Korea Eundan để đón sóng tìm kiếm tràn từ TikTok. (3) Chỉ đẩy thầu mạnh khi SKU đạt Listing Readiness (>= 4.7 sao, đủ khung/voucher, đủ tồn đệm POS chung 2 sàn). (4) Mọi Shopee Video/caption nêu công dụng phải kèm khuyến cáo TPBVSK; cấm từ chữa bệnh, cấm SĐT/Zalo/link ngoài và cấm dính watermark TikTok.";
+  "KỶ LUẬT SHOPEE ADS TPBVSK & TACOS (KHÓA CỨNG): (1) Draft-First: AI chỉ lọc báo cáo từ khóa, chiến dịch & khuyến mãi sàn ở chế độ Bản nháp, KHÔNG tự nạp ví, tự gửi giá Flash Sale hay tăng ngân sách vượt trần ngày. (2) Giữ TACOS toàn shop <= 10%–12%, luôn bảo vệ Top 1 từ khóa thương hiệu chính hãng để đón sóng tìm kiếm. (3) Chỉ đẩy thầu mạnh khi SKU đạt Listing Readiness (>= 4.7 sao, đủ khung/voucher, đủ tồn đệm POS). (4) Mọi Shopee Video/caption nêu công dụng phải kèm khuyến cáo TPBVSK; cấm từ chữa bệnh, cấm SĐT/Zalo/link ngoài và cấm dính watermark TikTok.";
 
 const TIKTOK_STUDIO_SAFE_ZONE_ITEMS = [
   "Khung dọc 9:16 (>= 1080×1920), sạch 100% logo CapCut / Shopee / kênh đối thủ",
@@ -407,55 +410,26 @@ export function detectAdsBotContext(botMeta: {
   const nameAndTitle = `${botMeta.name ?? ""} ${botMeta.title ?? ""}`.toLowerCase();
   const fullText = `${nameAndTitle} ${botMeta.soul ?? ""}`.toLowerCase();
   const platform: AdsPlatform = nameAndTitle.includes("shopee") ? "shopee" : "tiktok";
-  const isEundan = fullText.includes("eundan");
-  const isTpbvsk = isEundan || fullText.includes("tpbvsk") || fullText.includes("vitamin");
-  const industry: AdsIndustry = isTpbvsk ? "tpbvsk" : "cosmetics";
+  const isTpbvsk =
+    fullText.includes("tpbvsk") ||
+    fullText.includes("thực phẩm bảo vệ sức khỏe") ||
+    fullText.includes("thực phẩm chức năng") ||
+    fullText.includes("vitamin");
+  const isCosmetics =
+    !isTpbvsk &&
+    (fullText.includes("mỹ phẩm") ||
+      fullText.includes("cosmetics") ||
+      fullText.includes("skincare") ||
+      fullText.includes("dưỡng da"));
+  const industry: AdsIndustry = isTpbvsk ? "tpbvsk" : isCosmetics ? "cosmetics" : "general";
 
-  let brandKey: AdsBrandKey = "generic";
-  let brandDisplayName = industry === "tpbvsk" ? "Gian hàng TPBVSK" : "Gian hàng Mỹ phẩm";
-  let brandLabel = platform === "shopee" ? "Shopee Ads" : "TikTok Shop Ads";
-  let warehouseBotMention = platform === "shopee" ? "Bộ phận Kho Vận Shopee" : "Bộ phận Kho Vận TikTok";
-  let kocBotMention = platform === "shopee" ? "Bộ phận Book KOC Shopee" : "Bộ phận Book KOC TikTok";
-  let reportBotMention = platform === "shopee" ? "Bộ phận Báo Cáo Shopee" : "Bộ phận Báo Cáo TikTok";
-  let cskhBotMention = platform === "shopee" ? "Bộ phận CSKH Shopee" : "Bộ phận CSKH TikTok";
-
-  if (fullText.includes("kangnam")) {
-    brandKey = "kangnam";
-    brandDisplayName = "Mỹ phẩm Kangnam";
-    brandLabel = `${platform === "shopee" ? "Shopee" : "TikTok Shop"} · Mỹ phẩm Kangnam`;
-    warehouseBotMention =
-      platform === "shopee" ? "@Kho Vận · Shopee Kangnam" : "@Kho Vận · TikTok Kangnam";
-    kocBotMention =
-      platform === "shopee" ? "@Book KOC · Shopee Kangnam" : "@Book KOC · TikTok Kangnam";
-    reportBotMention =
-      platform === "shopee" ? "@Báo Cáo · Shopee Kangnam" : "@Báo Cáo · TikTok Kangnam";
-    cskhBotMention =
-      platform === "shopee" ? "@CSKH · Shopee Kangnam" : "@CSKH · TikTok Kangnam";
-  } else if (fullText.includes("ronas")) {
-    brandKey = "ronas";
-    brandDisplayName = "Mỹ phẩm Ronas";
-    brandLabel = `${platform === "shopee" ? "Shopee" : "TikTok Shop"} · Mỹ phẩm Ronas`;
-    warehouseBotMention =
-      platform === "shopee" ? "@Kho Vận · Shopee Ronas" : "@Kho Vận · TikTok Ronas";
-    kocBotMention =
-      platform === "shopee" ? "@Book KOC · Shopee Ronas" : "@Book KOC · TikTok Ronas";
-    reportBotMention =
-      platform === "shopee" ? "@Báo Cáo · Shopee Ronas" : "@Báo Cáo · TikTok Ronas";
-    cskhBotMention =
-      platform === "shopee" ? "@CSKH · Shopee Ronas" : "@CSKH · TikTok Ronas";
-  } else if (isEundan) {
-    brandKey = "eundan";
-    brandDisplayName = "Eundan Chính Hãng";
-    brandLabel = `${platform === "shopee" ? "Shopee" : "TikTok Shop"} · Eundan (TPBVSK)`;
-    warehouseBotMention =
-      platform === "shopee" ? "@Kho Vận · Shopee Eundan" : "@Kho Vận · TikTok Eundan";
-    kocBotMention =
-      platform === "shopee" ? "@Book KOC · Shopee Eundan" : "@Book KOC · TikTok Eundan";
-    reportBotMention =
-      platform === "shopee" ? "@Báo Cáo · Shopee Eundan" : "@Báo Cáo · TikTok Eundan";
-    cskhBotMention =
-      platform === "shopee" ? "@CSKH · Shopee Eundan" : "@CSKH · TikTok Eundan";
-  }
+  const brandKey: AdsBrandKey = "generic";
+  const brandDisplayName = "Gian hàng chính hãng";
+  const brandLabel = platform === "shopee" ? "Shopee Ads" : "TikTok Shop Ads";
+  const warehouseBotMention = platform === "shopee" ? "Bộ phận Kho Vận Shopee" : "Bộ phận Kho Vận TikTok";
+  const kocBotMention = platform === "shopee" ? "Bộ phận Book KOC Shopee" : "Bộ phận Book KOC TikTok";
+  const reportBotMention = platform === "shopee" ? "Bộ phận Báo Cáo Shopee" : "Bộ phận Báo Cáo TikTok";
+  const cskhBotMention = platform === "shopee" ? "Bộ phận CSKH Shopee" : "Bộ phận CSKH TikTok";
 
   if (platform === "shopee") {
     return {
@@ -473,7 +447,11 @@ export function detectAdsBotContext(botMeta: {
       lowStockLockThreshold: 18,
       mandatoryTpbvskDisclaimer: industry === "tpbvsk" ? MANDATORY_ADS_TPBVSK_DISCLAIMER : null,
       lockedAdsFirewallSummary:
-        industry === "tpbvsk" ? TPBVSK_SHOPEE_ADS_FIREWALL : COSMETICS_ADS_FIREWALL,
+        industry === "tpbvsk"
+          ? TPBVSK_SHOPEE_ADS_FIREWALL
+          : industry === "cosmetics"
+            ? COSMETICS_ADS_FIREWALL
+            : GENERAL_ADS_FIREWALL,
       tiktokStudioSafeZoneChecklist: TIKTOK_STUDIO_SAFE_ZONE_ITEMS,
       warehouseBotMention,
       kocBotMention,
@@ -500,7 +478,11 @@ export function detectAdsBotContext(botMeta: {
     lowStockLockThreshold: 18,
     mandatoryTpbvskDisclaimer: industry === "tpbvsk" ? MANDATORY_ADS_TPBVSK_DISCLAIMER : null,
     lockedAdsFirewallSummary:
-      industry === "tpbvsk" ? TPBVSK_TIKTOK_ADS_FIREWALL : COSMETICS_ADS_FIREWALL,
+      industry === "tpbvsk"
+        ? TPBVSK_TIKTOK_ADS_FIREWALL
+        : industry === "cosmetics"
+          ? COSMETICS_ADS_FIREWALL
+          : GENERAL_ADS_FIREWALL,
     tiktokStudioSafeZoneChecklist: TIKTOK_STUDIO_SAFE_ZONE_ITEMS,
     warehouseBotMention,
     kocBotMention,
@@ -700,7 +682,7 @@ export function evaluateAdsCampaign(
 export function evaluatePlatformPromoItem(
   promo: PlatformPromoCampaignItem,
   sku: AdsSkuBreakEvenItem,
-  ctx: Pick<AdsBotContext, "brandKey" | "warehouseBotMention">,
+  ctx: Pick<AdsBotContext, "industry" | "warehouseBotMention">,
 ): EvaluatedPlatformPromo {
   const feePct = Math.min(85, Math.max(0, sku.platformAndAffiliateFeePct));
   const stackedPct = Math.min(85, Math.max(0, promo.stackedShopVoucherPct));
@@ -718,7 +700,7 @@ export function evaluatePlatformPromoItem(
   const floorPriceVnd =
     cogs > 0 ? Math.ceil(cogs / Math.max(0.05, 1 - feePct / 100)) : 0;
 
-  const requiredSharedBuffer = ctx.brandKey === "eundan" ? 3 : 2;
+  const requiredSharedBuffer = ctx.industry === "tpbvsk" ? 3 : 2;
   const lockedQty = Math.max(0, Math.round(promo.lockedStockQty));
   const remainingStockAfterLock = sku.currentStock - lockedQty;
 
@@ -772,8 +754,8 @@ export function evaluatePlatformPromoItem(
       verdict: "blocked_stock",
       verdictLabel: "⚠️ Chặn khóa kho · Tồn thấp",
       verdictDetail:
-        ctx.brandKey === "eundan"
-          ? `Khóa ${lockedQty} sẽ chỉ còn ${remainingStockAfterLock} (< ${requiredSharedBuffer} hộp tồn đệm chống bán lố chung 2 sàn TikTok & Shopee) — hỏi ${ctx.warehouseBotMention}.`
+        ctx.industry === "tpbvsk"
+          ? `Khóa ${lockedQty} sẽ chỉ còn ${remainingStockAfterLock} (< ${requiredSharedBuffer} đơn vị tồn đệm an toàn chống bán lố) — hỏi ${ctx.warehouseBotMention}.`
           : `Số lượng khóa kho (${lockedQty}) chạm ngưỡng cạn tồn (${sku.currentStock}) — cần xác nhận với ${ctx.warehouseBotMention}.`,
     };
   }
@@ -941,7 +923,8 @@ const TPBVSK_ADS_RULES: ReadonlyArray<GuardrailRule> = [
     pattern:
       /(?:ngừa\s*virus\s*100%)|(?<![\p{L}\p{N}])(?:thuốc\s*chữa|đặc\s*trị|chữa\s*khỏi|trị\s*dứt\s*điểm|trị\s*cảm\s*cúm|thay\s*thuốc\s*bác\s*sĩ|bỏ\s*thuốc\s*kê\s*đơn)(?![\p{L}\p{N}])/iu,
     reason: "Gán công dụng thuốc chữa bệnh cho TPBVSK (vi phạm nghiêm trọng Luật Quảng cáo & chính sách sàn).",
-    safeSuggestion: "Chỉ nêu đúng công bố 27/2025/ĐKSP: 'Bổ sung Vitamin C, hỗ trợ chống oxy hóa'.",
+    safeSuggestion:
+      "Chỉ nêu đúng công dụng trên Giấy tiếp nhận đăng ký bản công bố sản phẩm (VD: 'Bổ sung vitamin, hỗ trợ tăng cường sức đề kháng').",
   },
   {
     id: "tpbvsk_medical_impersonation",
@@ -955,7 +938,7 @@ const TPBVSK_ADS_RULES: ReadonlyArray<GuardrailRule> = [
 ];
 
 const BENEFIT_TRIGGER_RE = vnWordsRe(
-  "vitamin\\s*c|eundan|đề\\s*kháng|oxy\\s*hóa|công\\s*dụng|bổ\\s*sung|viên\\s*uống|sức\\s*khỏe|hỗ\\s*trợ",
+  "vitamin\\s*c|vitamin|đề\\s*kháng|oxy\\s*hóa|công\\s*dụng|bổ\\s*sung|viên\\s*uống|sức\\s*khỏe|hỗ\\s*trợ",
 );
 
 const OFFICIAL_DISCLAIMER_STRIP_RE =
@@ -1028,7 +1011,12 @@ export function scanAdsCreativeGuardrails(
 
   const industryScanTarget =
     ctx.industry === "tpbvsk" ? text.replace(OFFICIAL_DISCLAIMER_STRIP_RE, " ") : text;
-  const industryRules = ctx.industry === "tpbvsk" ? TPBVSK_ADS_RULES : COSMETICS_ADS_RULES;
+  const industryRules =
+    ctx.industry === "tpbvsk"
+      ? TPBVSK_ADS_RULES
+      : ctx.industry === "cosmetics"
+        ? COSMETICS_ADS_RULES
+        : [];
   for (const rule of industryRules) {
     const m = rule.pattern.exec(industryScanTarget);
     if (m) {
@@ -1056,7 +1044,7 @@ export function scanAdsCreativeGuardrails(
       severity: "warn",
       matchedText: "Thiếu khuyến cáo TPBVSK",
       reason: `Nội dung quảng cáo/video TPBVSK nêu công dụng bắt buộc kèm câu: "${MANDATORY_ADS_TPBVSK_DISCLAIMER}"`,
-      safeSuggestion: "Bấm nút '+ Chèn khuyến cáo TPBVSK 1 chạm' để đính kèm đúng chuẩn hồ sơ 27/2025/ĐKSP.",
+      safeSuggestion: "Bấm nút '+ Chèn khuyến cáo TPBVSK 1 chạm' để đính kèm đúng quy định.",
     });
   }
 
@@ -1081,25 +1069,25 @@ function defaultDiscoveryPlacements(): ShopeeDiscoveryPlacement[] {
     {
       id: "daily_discover",
       label: "Gợi ý hôm nay (Daily Discover)",
-      bidAdjustPct: 20,
-      spend: 185_000,
-      gmv: 1_950_000,
+      bidAdjustPct: 0,
+      spend: 0,
+      gmv: 0,
       enabled: true,
     },
     {
       id: "similar_products",
       label: "Sản phẩm tương tự (Similar Products)",
-      bidAdjustPct: 30,
-      spend: 240_000,
-      gmv: 2_680_000,
+      bidAdjustPct: 0,
+      spend: 0,
+      gmv: 0,
       enabled: true,
     },
     {
       id: "you_may_also_like",
       label: "Có thể bạn cũng thích (You May Also Like)",
       bidAdjustPct: 0,
-      spend: 95_000,
-      gmv: 760_000,
+      spend: 0,
+      gmv: 0,
       enabled: true,
     },
   ];
@@ -1111,726 +1099,14 @@ export function createDefaultAdsStudioState(botMeta: {
   soul?: string;
 }): AdsStudioState {
   const ctx = detectAdsBotContext(botMeta);
-
-  if (ctx.brandKey === "ronas") {
-    const skus: AdsSkuBreakEvenItem[] = [
-      {
-        id: "rn-vitacell-10x5",
-        skuCode: "RN-VITACELL-10X5",
-        demo: false,
-        name: "Tinh Chất Dưỡng Mềm Mịn Dịu Da Ronas Vita Cell Solution (Hộp 10 ống × 5ml)",
-        listPrice: 649_000,
-        shopDiscountPct: 5,
-        estimatedCogs: 235_000,
-        platformAndAffiliateFeePct: 22,
-        targetProfitMarginPct: 12,
-        currentStock: 46,
-        registrationCode: "276414/25/CBMP-QLD",
-      },
-      {
-        id: "rn-stemcell-10x5",
-        skuCode: "RN-STEMCELL-10X5",
-        demo: false,
-        name: "Tinh Chất Dưỡng Mềm Mịn Dịu Da Ronas Stem Cell Solution (Hộp 10 ống × 5ml)",
-        listPrice: 549_000,
-        shopDiscountPct: 5,
-        estimatedCogs: 198_000,
-        platformAndAffiliateFeePct: 22,
-        targetProfitMarginPct: 12,
-        currentStock: 16,
-        registrationCode: "276415/25/CBMP-QLD",
-      },
-    ];
-    return {
-      version: 1,
-      selectedBreakEvenSkuId: skus[0]!.id,
-      wallet: defaultWalletState(),
-      skus,
-      campaigns: [
-        {
-          id: "camp-rn-1",
-          demo: true,
-          name: "GMV Max · Ronas Vita Cell 10 ống (Chủ lực dưỡng sáng tối)",
-          format: "gmv_max",
-          status: "active",
-          skuId: "rn-vitacell-10x5",
-          skuIds: ["rn-vitacell-10x5"],
-          dailyBudget: 800_000,
-          targetRoi: 4.2,
-          spendToday: 620_000,
-          adsGmvToday: 3_245_000,
-          ordersToday: 5,
-          hookRate3sPct: 33.4,
-          ctrPct: 1.85,
-          crPct: 2.4,
-          note: "ROAS vượt ngưỡng mục tiêu, tồn 46 hộp đủ sâu để mở trần +20%",
-        },
-        {
-          id: "camp-rn-2",
-          demo: true,
-          name: "Spark Ads KOC · Ronas Stem Cell 10 ống (Làm dịu chuẩn Spa)",
-          format: "spark_ads",
-          status: "active",
-          skuId: "rn-stemcell-10x5",
-          skuIds: ["rn-stemcell-10x5"],
-          dailyBudget: 500_000,
-          targetRoi: 3.8,
-          spendToday: 440_000,
-          adsGmvToday: 2_196_000,
-          ordersToday: 4,
-          hookRate3sPct: 31.2,
-          ctrPct: 1.64,
-          crPct: 2.1,
-          note: "Tồn KN-04 chỉ còn 16 hộp sát ngưỡng 18 -> Khóa Scale chờ @Kho Vận xác nhận lô nhập",
-        },
-      ],
-      videoQueue: [
-        {
-          id: "vid-rn-1",
-          demo: true,
-          title: "Unbox hộp 10 ống thủy tinh Ronas Vita Cell dưỡng tối chuẩn Spa Hàn",
-          videoSourcePath: "videos/ronas-vitacell-spa-hook1.mp4",
-          sourceBot: "@Sản Xuất Video AI",
-          skuId: "rn-vitacell-10x5",
-          caption:
-            "Chu trình dưỡng tối căng mịn chuẩn Spa Hàn cùng hộp 10 ống tinh chất Ronas Vita Cell Solution (5 loại Ceramide + đa tầng HA). Bấm giỏ vàng nhận ưu đãi Mua 2 giảm thêm 5%!",
-          hashtags: "#Ronas #RonasVitaCell #SkincareHanQuoc #CapAmLamDiu",
-          scheduledAt: "20:00 hôm nay",
-          safeZoneChecked: true,
-          musicCopyrightChecked: true,
-          status: "studio_draft",
-        },
-      ],
-      sparkCodes: [
-        {
-          id: "spk-rn-1",
-          demo: true,
-          kocHandle: "@linhspa.skincare",
-          sparkAuthCode: "#RN-SPARK-88412",
-          skuId: "rn-vitacell-10x5",
-          expiresAt: "30 ngày",
-          hookRate3sPct: 34.8,
-          roas: 5.1,
-          status: "running_ads",
-        },
-      ],
-      keywords: [],
-      discoveryPlacements: defaultDiscoveryPlacements(),
-      listingReadiness: {
-        ratingAbove47: true,
-        coverAndFrameReady: true,
-        voucherAndBundleActive: true,
-        sharedPosBufferChecked: true,
-      },
-      promoCampaigns: [
-        {
-          id: "prm-rn-1",
-          demo: true,
-          programName: "TikTok Shop · Mega Sale Làm Đẹp Chính Hãng",
-          campaignType: "Product Campaign",
-          scheduleWindow: "20:00 – 23:59 Cuối tuần",
-          registrationDeadline: "Trước 18:00 Thứ 5",
-          skuId: "rn-vitacell-10x5",
-          proposedPromoPrice: 579_000,
-          stackedShopVoucherPct: 5,
-          lockedStockQty: 20,
-          status: "open_invite",
-          note: "Tồn 46 hộp đủ khóa 20 hộp, biên lãi an toàn sau trừ Voucher Mua 2 giảm 5%.",
-        },
-        {
-          id: "prm-rn-2",
-          demo: true,
-          programName: "Flash Sale Khung Giờ 12h · Ronas Stem Cell",
-          campaignType: "Flash Sale",
-          scheduleWindow: "12:00 – 14:00",
-          registrationDeadline: "Trước 23:59 Hôm nay",
-          skuId: "rn-stemcell-10x5",
-          proposedPromoPrice: 515_000,
-          stackedShopVoucherPct: 5,
-          lockedStockQty: 15,
-          status: "open_invite",
-          note: "Tồn chỉ còn 16 hộp, nếu khóa 15 hộp chỉ còn 1 hộp lẻ -> Cổng tồn kho tự động chặn!",
-        },
-      ],
-      budget: {
-        dailyBudgetCapVnd: 1_500_000,
-        totalShopNetGmvVnd: 9_500_000,
-        core70Pct: 70,
-        scale20Pct: 20,
-        test10Pct: 10,
-        targetCirOrTacosPct: 18,
-        doubleDayBoostMode: false,
-        customCampaignNote: "Ưu tiên ngân sách cho Ronas Vita Cell (tồn 46); giữ nguyên thầu Ronas Stem Cell (tồn 16).",
-      },
-    };
-  }
-
-  if (ctx.brandKey === "eundan" && ctx.platform === "shopee") {
-    const skus: AdsSkuBreakEvenItem[] = [
-      {
-        id: "sp-ed-c120",
-        skuCode: "SP-ED-120V",
-        demo: false,
-        name: "(TPBVSK) Viên Uống Korea Eundan Vitamin C 1000mg (Hộp 120 viên)",
-        listPrice: 500_000,
-        shopDiscountPct: 4,
-        estimatedCogs: 210_000,
-        platformAndAffiliateFeePct: 18,
-        targetProfitMarginPct: 12,
-        currentStock: 650,
-        registrationCode: "27/2025/ĐKSP",
-      },
-      {
-        id: "sp-ed-c60",
-        skuCode: "SP-ED-60V",
-        demo: false,
-        name: "(TPBVSK) Viên Uống Korea Eundan Vitamin C 1000mg (Gói 60 viên)",
-        listPrice: 250_000,
-        shopDiscountPct: 4,
-        estimatedCogs: 105_000,
-        platformAndAffiliateFeePct: 18,
-        targetProfitMarginPct: 12,
-        currentStock: 453,
-        registrationCode: "27/2025/ĐKSP",
-      },
-      {
-        id: "sp-ed-cb180",
-        skuCode: "SP-ED-CB120+60",
-        demo: false,
-        name: "COMBO 120 Viên + 60 Viên Korea Eundan Vitamin C 1000mg",
-        listPrice: 730_000,
-        shopDiscountPct: 4,
-        estimatedCogs: 315_000,
-        platformAndAffiliateFeePct: 18,
-        targetProfitMarginPct: 12,
-        currentStock: 220,
-        registrationCode: "27/2025/ĐKSP",
-      },
-      {
-        id: "sp-ed-cb2",
-        skuCode: "SP-ED-CB2X120",
-        demo: false,
-        name: "COMBO 2 Hộp 120 Viên Korea Eundan Vitamin C 1000mg",
-        listPrice: 965_000,
-        shopDiscountPct: 4,
-        estimatedCogs: 420_000,
-        platformAndAffiliateFeePct: 18,
-        targetProfitMarginPct: 12,
-        currentStock: 300,
-        registrationCode: "27/2025/ĐKSP",
-      },
-      {
-        id: "sp-ed-cb3",
-        skuCode: "SP-ED-CB3X120",
-        demo: false,
-        name: "COMBO 3 Hộp 120 Viên Korea Eundan Vitamin C 1000mg",
-        listPrice: 1_415_000,
-        shopDiscountPct: 4,
-        estimatedCogs: 630_000,
-        platformAndAffiliateFeePct: 18,
-        targetProfitMarginPct: 12,
-        currentStock: 200,
-        registrationCode: "27/2025/ĐKSP",
-      },
-    ];
-    return {
-      version: 1,
-      selectedBreakEvenSkuId: skus[0]!.id,
-      wallet: defaultWalletState(),
-      skus,
-      campaigns: [
-        {
-          id: "camp-sp-ed-gmv",
-          demo: true,
-          name: "GMV Max Shopee Auto ROAS · Bộ đôi Korea Eundan 120v & Combo 2 Hộp",
-          format: "gmv_max_shopee",
-          status: "active",
-          skuId: "sp-ed-c120",
-          skuIds: ["sp-ed-c120", "sp-ed-cb2"],
-          dailyBudget: 650_000,
-          targetRoi: 6.5,
-          spendToday: 480_000,
-          adsGmvToday: 4_320_000,
-          ordersToday: 7,
-          hookRate3sPct: 0,
-          ctrPct: 2.8,
-          crPct: 4.1,
-          note: "GMV Max tự động phân bổ 2 SKU chủ lực đạt ROAS 9.0x",
-        },
-        {
-          id: "camp-sp-ed-1",
-          demo: true,
-          name: "Tìm kiếm Thủ công Thương hiệu · Korea Eundan Hộp 120v",
-          format: "search_ads",
-          status: "active",
-          skuId: "sp-ed-c120",
-          skuIds: ["sp-ed-c120"],
-          dailyBudget: 700_000,
-          targetRoi: 7.5,
-          spendToday: 520_000,
-          adsGmvToday: 5_500_000,
-          ordersToday: 11,
-          hookRate3sPct: 0,
-          ctrPct: 3.4,
-          crPct: 4.8,
-          note: "Đón sóng tìm kiếm từ TikTok sang Shopee, ACOS 9.5% rất khỏe",
-        },
-        {
-          id: "camp-sp-ed-2",
-          demo: true,
-          name: "Khám phá 3 vị trí · Gói 60 viên 250k phễu đầu",
-          format: "discovery_ads",
-          status: "active",
-          skuId: "sp-ed-c60",
-          skuIds: ["sp-ed-c60"],
-          dailyBudget: 450_000,
-          targetRoi: 6.0,
-          spendToday: 340_000,
-          adsGmvToday: 2_750_000,
-          ordersToday: 11,
-          hookRate3sPct: 0,
-          ctrPct: 2.1,
-          crPct: 3.2,
-          note: "Vị trí Sản phẩm tương tự ra đơn tốt nhất",
-        },
-      ],
-      videoQueue: [],
-      sparkCodes: [],
-      keywords: [
-        {
-          id: "kw-sp-1",
-          demo: true,
-          keyword: "vitamin c eundan chính hãng",
-          matchType: "exact",
-          isBrandKeyword: true,
-          clicks: 84,
-          spend: 168_000,
-          orders: 9,
-          gmv: 4_500_000,
-        },
-        {
-          id: "kw-sp-2",
-          demo: true,
-          keyword: "korea eundan vitamin c 1000mg 120 viên",
-          matchType: "broad",
-          isBrandKeyword: false,
-          clicks: 52,
-          spend: 119_000,
-          orders: 4,
-          gmv: 2_000_000,
-        },
-        {
-          id: "kw-sp-3",
-          demo: true,
-          keyword: "viên sủi trắng da giá rẻ",
-          matchType: "broad",
-          isBrandKeyword: false,
-          clicks: 34,
-          spend: 98_000,
-          orders: 0,
-          gmv: 0,
-        },
-      ],
-      discoveryPlacements: defaultDiscoveryPlacements(),
-      listingReadiness: {
-        ratingAbove47: true,
-        coverAndFrameReady: true,
-        voucherAndBundleActive: true,
-        sharedPosBufferChecked: true,
-      },
-      promoCampaigns: [
-        {
-          id: "prm-sp-1",
-          demo: true,
-          programName: "Shopee Mall / Ngày Đôi · Flash Sale Sức Khỏe",
-          campaignType: "Flash Sale Sàn",
-          scheduleWindow: "00:00 – 02:00 Ngày Đôi",
-          registrationDeadline: "Trước 17:00 Thứ 6",
-          skuId: "sp-ed-c120",
-          proposedPromoPrice: 449_000,
-          stackedShopVoucherPct: 5,
-          lockedStockQty: 80,
-          status: "open_invite",
-          note: "Đủ biên lãi ròng & chừa dư tồn đệm POS chung 2 sàn.",
-        },
-        {
-          id: "prm-sp-2",
-          demo: true,
-          programName: "Deal Sốc Khung Giờ Săn Voucher Chồng 18%",
-          campaignType: "Campaign Voucher Chồng",
-          scheduleWindow: "12:00 – 13:00",
-          registrationDeadline: "Trước 23:59 Hôm nay",
-          skuId: "sp-ed-c60",
-          proposedPromoPrice: 149_000,
-          stackedShopVoucherPct: 18,
-          lockedStockQty: 50,
-          status: "open_invite",
-          note: "Ví dụ bẫy cộng dồn Voucher Shop 18% làm thủng giá sàn hòa vốn -> Hệ thống chặn đỏ!",
-        },
-      ],
-      budget: {
-        dailyBudgetCapVnd: 1_800_000,
-        totalShopNetGmvVnd: 14_500_000,
-        core70Pct: 70,
-        scale20Pct: 20,
-        test10Pct: 10,
-        targetCirOrTacosPct: 11,
-        doubleDayBoostMode: false,
-        customCampaignNote: "Giữ TACOS toàn shop <= 10%–12%; khóa Top 1 từ khóa thương hiệu Korea Eundan.",
-      },
-    };
-  }
-
-  if (ctx.brandKey === "eundan") {
-    const skus: AdsSkuBreakEvenItem[] = [
-      {
-        id: "tt-ed-c120",
-        skuCode: "TT-ED-120V",
-        demo: false,
-        name: "(TPBVSK) Viên Uống Korea Eundan Vitamin C 1000mg (Hộp 120 viên)",
-        listPrice: 450_000,
-        shopDiscountPct: 4,
-        estimatedCogs: 210_000,
-        platformAndAffiliateFeePct: 21,
-        targetProfitMarginPct: 10,
-        currentStock: 306,
-        registrationCode: "27/2025/ĐKSP",
-      },
-      {
-        id: "tt-ed-c60",
-        skuCode: "TT-ED-60V",
-        demo: false,
-        name: "(TPBVSK) Viên Uống Korea Eundan Vitamin C 1000mg (Gói 60 viên)",
-        listPrice: 248_000,
-        shopDiscountPct: 4,
-        estimatedCogs: 105_000,
-        platformAndAffiliateFeePct: 21,
-        targetProfitMarginPct: 10,
-        currentStock: 251,
-        registrationCode: "27/2025/ĐKSP",
-      },
-      {
-        id: "tt-ed-cb2",
-        skuCode: "TT-ED-CB2X120",
-        demo: false,
-        name: "COMBO 2 Hộp 120 Viên Korea Eundan Vitamin C 1000mg",
-        listPrice: 900_000,
-        shopDiscountPct: 4,
-        estimatedCogs: 420_000,
-        platformAndAffiliateFeePct: 21,
-        targetProfitMarginPct: 10,
-        currentStock: 150,
-        registrationCode: "27/2025/ĐKSP",
-      },
-      {
-        id: "tt-ed-cb3",
-        skuCode: "TT-ED-CB3X120",
-        demo: false,
-        name: "COMBO 3 Hộp 120 Viên Korea Eundan Vitamin C 1000mg",
-        listPrice: 1_261_000,
-        shopDiscountPct: 4,
-        estimatedCogs: 630_000,
-        platformAndAffiliateFeePct: 21,
-        targetProfitMarginPct: 10,
-        currentStock: 100,
-        registrationCode: "27/2025/ĐKSP",
-      },
-    ];
-    return {
-      version: 1,
-      selectedBreakEvenSkuId: skus[0]!.id,
-      wallet: defaultWalletState(),
-      skus,
-      campaigns: [
-        {
-          id: "camp-tt-ed-1",
-          demo: true,
-          name: "GMV Max · Korea Eundan Hộp 120v & Combo 2 Hộp (Tồn sâu)",
-          format: "gmv_max",
-          status: "active",
-          skuId: "tt-ed-c120",
-          skuIds: ["tt-ed-c120", "tt-ed-cb2"],
-          dailyBudget: 900_000,
-          targetRoi: 5.0,
-          spendToday: 680_000,
-          adsGmvToday: 4_950_000,
-          ordersToday: 11,
-          hookRate3sPct: 32.5,
-          ctrPct: 1.92,
-          crPct: 2.8,
-          note: "Tồn kho dồi dào (306 hộp TikTok / 956 POS), ROAS đạt chuẩn mở trần +20%",
-        },
-        {
-          id: "camp-tt-ed-2",
-          demo: true,
-          name: "VSA Thủ công Test Hook Văn Phòng · Gói 60 viên 248k",
-          format: "vsa",
-          status: "active",
-          skuId: "tt-ed-c60",
-          skuIds: ["tt-ed-c60"],
-          dailyBudget: 400_000,
-          targetRoi: 3.8,
-          spendToday: 310_000,
-          adsGmvToday: 744_000,
-          ordersToday: 3,
-          hookRate3sPct: 21.4,
-          ctrPct: 1.1,
-          crPct: 1.9,
-          note: "Hook 3s < 25% và ROAS dưới hòa vốn sau mốc 3× CPA -> Tạm dừng thay 3s đầu",
-        },
-      ],
-      videoQueue: [
-        {
-          id: "vid-tt-ed-1",
-          demo: true,
-          title: "Thói quen 1 viên Vitamin C Eundan 1000mg sau bữa sáng dân văn phòng",
-          videoSourcePath: "videos/eundan-morning-routine-9x16.mp4",
-          sourceBot: "@Sản Xuất Video AI",
-          skuId: "tt-ed-c120",
-          caption:
-            "Bổ sung 1 viên Korea Eundan Vitamin C 1000mg cùng cốc đầy nước lọc ngay sau bữa sáng (nguyên liệu DSM Anh Quốc, Số ĐKSP 27/2025/ĐKSP), hỗ trợ chống oxy hóa mỗi ngày.\nThực phẩm này không phải là thuốc và không có tác dụng thay thế thuốc chữa bệnh.",
-          hashtags: "#KoreaEundan #VitaminCEundan #SongKhoeVanPhong",
-          scheduledAt: "11:30 hôm nay",
-          safeZoneChecked: true,
-          musicCopyrightChecked: true,
-          status: "studio_draft",
-        },
-      ],
-      sparkCodes: [
-        {
-          id: "spk-tt-ed-1",
-          demo: true,
-          kocHandle: "@minhhealthy.daily",
-          sparkAuthCode: "#ED-SPARK-51904",
-          skuId: "tt-ed-c120",
-          expiresAt: "45 ngày",
-          hookRate3sPct: 35.2,
-          roas: 6.4,
-          status: "running_ads",
-        },
-      ],
-      keywords: [],
-      discoveryPlacements: defaultDiscoveryPlacements(),
-      listingReadiness: {
-        ratingAbove47: true,
-        coverAndFrameReady: true,
-        voucherAndBundleActive: true,
-        sharedPosBufferChecked: true,
-      },
-      promoCampaigns: [
-        {
-          id: "prm-tt-ed-1",
-          demo: true,
-          programName: "TikTok Shop · Chiến Dịch Sức Khỏe Chính Hãng",
-          campaignType: "Mega Campaign",
-          scheduleWindow: "Cả ngày · Cuối tuần",
-          registrationDeadline: "Trước 18:00 Thứ 6",
-          skuId: "tt-ed-c120",
-          proposedPromoPrice: 419_000,
-          stackedShopVoucherPct: 4,
-          lockedStockQty: 60,
-          status: "open_invite",
-          note: "Biên lãi an toàn, chừa rộng rãi > 3 hộp tồn đệm chung POS với Shopee.",
-        },
-      ],
-      budget: {
-        dailyBudgetCapVnd: 1_800_000,
-        totalShopNetGmvVnd: 14_000_000,
-        core70Pct: 70,
-        scale20Pct: 20,
-        test10Pct: 10,
-        targetCirOrTacosPct: 15,
-        doubleDayBoostMode: false,
-        customCampaignNote: "Mọi video gắn giỏ bắt buộc hiện rõ dòng khuyến cáo TPBVSK 27/2025/ĐKSP.",
-      },
-    };
-  }
-
-  const skus: AdsSkuBreakEvenItem[] = [
-    {
-      id: "kn-tsw-peel50",
-      skuCode: "KN-TSW-PEEL50",
-      demo: false,
-      name: "Mặt Nạ Peel Gel Tosowoong Real Collagen Fit 50ml",
-      listPrice: 427_000,
-      shopDiscountPct: 5,
-      estimatedCogs: 155_000,
-      platformAndAffiliateFeePct: 22,
-      targetProfitMarginPct: 12,
-      currentStock: 98,
-      registrationCode: "212799/23/CBMP-QLD",
-    },
-    {
-      id: "kn-tsw-arb50",
-      skuCode: "KN-TSW-ARB50",
-      demo: false,
-      name: "Kem Dưỡng Trắng Da Tosowoong Arbutin 5% Whitening Cream 50ml",
-      listPrice: 455_000,
-      shopDiscountPct: 5,
-      estimatedCogs: 165_000,
-      platformAndAffiliateFeePct: 22,
-      targetProfitMarginPct: 12,
-      currentStock: 96,
-      registrationCode: "212800/23/CBMP-QLD",
-    },
-    {
-      id: "kn-est-vitc561",
-      skuCode: "KN-EST-VITC100",
-      demo: false,
-      name: "Tinh Chất Dưỡng Sáng Da Esthepro Vitamin C Serum 561 100ml",
-      listPrice: 270_000,
-      shopDiscountPct: 5,
-      estimatedCogs: 98_000,
-      platformAndAffiliateFeePct: 22,
-      targetProfitMarginPct: 10,
-      currentStock: 42,
-      registrationCode: "214813/23/CBMP-QLD",
-    },
-    {
-      id: "kn-drj-sun50",
-      skuCode: "KN-DRJ-SUN50",
-      demo: false,
-      name: "Tinh Chất Chống Nắng Phổ Rộng Dr.Jangstem Sun Ampoule 50ml",
-      listPrice: 485_000,
-      shopDiscountPct: 5,
-      estimatedCogs: 175_000,
-      platformAndAffiliateFeePct: 22,
-      targetProfitMarginPct: 12,
-      currentStock: 24,
-      registrationCode: "240117/24/CBMP-QLD",
-    },
-    {
-      id: "kn-mrk-serum50",
-      skuCode: "KN-MRK-VITC50",
-      demo: false,
-      name: "Tinh Chất Dưỡng Ẩm Trắng Da Merikit Vita C Return Serum 50ml",
-      listPrice: 499_000,
-      shopDiscountPct: 5,
-      estimatedCogs: 182_000,
-      platformAndAffiliateFeePct: 22,
-      targetProfitMarginPct: 12,
-      currentStock: 17,
-      registrationCode: "276412/25/CBMP-QLD",
-    },
-    {
-      id: "kn-mrk-mask300",
-      skuCode: "KN-MRK-MASK300",
-      demo: false,
-      name: "Mặt Nạ Trắng Da Cấp Ẩm Merikit Clarity Mask 300ml",
-      listPrice: 549_000,
-      shopDiscountPct: 5,
-      estimatedCogs: 198_000,
-      platformAndAffiliateFeePct: 22,
-      targetProfitMarginPct: 12,
-      currentStock: 20,
-      registrationCode: "276409/25/CBMP-QLD",
-    },
-    {
-      id: "kn-mrk-cream100",
-      skuCode: "KN-MRK-CREAM100",
-      demo: false,
-      name: "Kem Dưỡng Ẩm Chống Lão Hóa Merikit VitaC Return Cream 100ml",
-      listPrice: 405_000,
-      shopDiscountPct: 5,
-      estimatedCogs: 148_000,
-      platformAndAffiliateFeePct: 22,
-      targetProfitMarginPct: 12,
-      currentStock: 16,
-      registrationCode: "276413/25/CBMP-QLD",
-    },
-  ];
-
   return {
     version: 1,
-    selectedBreakEvenSkuId: skus[0]!.id,
+    selectedBreakEvenSkuId: "",
     wallet: defaultWalletState(),
-    skus,
-    campaigns: [
-      {
-        id: "camp-kn-1",
-        demo: true,
-        name: "GMV Max · Bộ Đôi Tosowoong Peel Gel & Kem Arbutin 5% (Tồn sâu)",
-        format: "gmv_max",
-        status: "active",
-        skuId: "kn-tsw-peel50",
-        skuIds: ["kn-tsw-peel50", "kn-tsw-arb50"],
-        dailyBudget: 900_000,
-        targetRoi: 4.2,
-        spendToday: 680_000,
-        adsGmvToday: 3_843_000,
-        ordersToday: 9,
-        hookRate3sPct: 36.8,
-        ctrPct: 2.15,
-        crPct: 2.9,
-        note: "Hiệu ứng lột màng collagen giữ chân 3s rất tốt, tồn 98 & 96 sẵn sàng Scale +20%",
-      },
-      {
-        id: "camp-kn-2",
-        demo: true,
-        name: "Spark Ads KOC · Kem Dưỡng Tosowoong Arbutin 5% (Tồn 96)",
-        format: "spark_ads",
-        status: "active",
-        skuId: "kn-tsw-arb50",
-        skuIds: ["kn-tsw-arb50"],
-        dailyBudget: 600_000,
-        targetRoi: 3.8,
-        spendToday: 210_000,
-        adsGmvToday: 910_000,
-        ordersToday: 2,
-        hookRate3sPct: 30.5,
-        ctrPct: 1.7,
-        crPct: 2.2,
-        note: "Mới chi dưới ngưỡng 3× CPA -> Giữ máy học ổn định, cấm tắt non",
-      },
-      {
-        id: "camp-kn-3",
-        demo: true,
-        name: "VSA Thủ công · Merikit Vita C Return Serum 50ml (Tồn 17 sát ngưỡng)",
-        format: "vsa",
-        status: "active",
-        skuId: "kn-mrk-serum50",
-        skuIds: ["kn-mrk-serum50"],
-        dailyBudget: 500_000,
-        targetRoi: 4.0,
-        spendToday: 430_000,
-        adsGmvToday: 2_370_000,
-        ordersToday: 5,
-        hookRate3sPct: 31.0,
-        ctrPct: 1.8,
-        crPct: 2.4,
-        note: "ROAS khỏe nhưng tồn KN-04 chỉ còn 17 chai -> Khóa Scale chờ @Kho Vận",
-      },
-    ],
-    videoQueue: [
-      {
-        id: "vid-kn-1",
-        demo: true,
-        title: "Cận cảnh bóc màng Collagen trong suốt Tosowoong Real Collagen Fit 50ml",
-        videoSourcePath: "videos/tosowoong-collagen-peel-hook1.mp4",
-        sourceBot: "@Sản Xuất Video AI",
-        skuId: "kn-tsw-peel50",
-        caption:
-          "Lớp gel collagen chuyển sang màng trong suốt ôm khít da, bóc nhẹ thấy nền da căng mướt mịn màng cùng Tosowoong Real Collagen Fit 50ml (Kolmar Korea). Bấm giỏ vàng nhận ưu đãi Mua 2 giảm 5%!",
-        hashtags: "#KangnamCosmetics #Tosowoong #MatNaCollagen #SkincareHanQuoc",
-        scheduledAt: "19:45 hôm nay",
-        safeZoneChecked: true,
-        musicCopyrightChecked: true,
-        status: "studio_draft",
-      },
-    ],
-    sparkCodes: [
-      {
-        id: "spk-kn-1",
-        demo: true,
-        kocHandle: "@vyreview.beauty",
-        sparkAuthCode: "#KN-SPARK-77219",
-        skuId: "kn-tsw-peel50",
-        expiresAt: "30 ngày",
-        hookRate3sPct: 37.4,
-        roas: 5.6,
-        status: "running_ads",
-      },
-    ],
+    skus: [],
+    campaigns: [],
+    videoQueue: [],
+    sparkCodes: [],
     keywords: [],
     discoveryPlacements: defaultDiscoveryPlacements(),
     listingReadiness: {
@@ -1839,31 +1115,16 @@ export function createDefaultAdsStudioState(botMeta: {
       voucherAndBundleActive: true,
       sharedPosBufferChecked: true,
     },
-    promoCampaigns: [
-      {
-        id: "prm-kn-1",
-        demo: true,
-        programName: "TikTok Shop · Chiến Dịch Lương Về Sale Lớn Làm Đẹp",
-        campaignType: "Mega Campaign",
-        scheduleWindow: "20:00 – 23:59 Cuối tháng",
-        registrationDeadline: "Trước 18:00 Thứ 5",
-        skuId: "kn-tsw-peel50",
-        proposedPromoPrice: 389_000,
-        stackedShopVoucherPct: 5,
-        lockedStockQty: 40,
-        status: "open_invite",
-        note: "Tồn 98 tuýp đủ khóa 40 tuýp, biên lãi sau trừ Voucher Mua 2 giảm 5% đạt chuẩn.",
-      },
-    ],
+    promoCampaigns: [],
     budget: {
-      dailyBudgetCapVnd: 2_000_000,
-      totalShopNetGmvVnd: 15_000_000,
+      dailyBudgetCapVnd: 1_500_000,
+      totalShopNetGmvVnd: 0,
       core70Pct: 70,
       scale20Pct: 20,
       test10Pct: 10,
-      targetCirOrTacosPct: 18,
+      targetCirOrTacosPct: ctx.defaultTargetCirOrTacosPct,
       doubleDayBoostMode: false,
-      customCampaignNote: "Tập trung đẩy 2 mã tồn sâu Tosowoong Peel Gel (98) & Tosowoong Arbutin 5% (96); khóa Scale dòng Merikit tồn 16–17.",
+      customCampaignNote: "",
     },
   };
 }
@@ -2065,12 +1326,13 @@ export function normalizeAdsStudioState(
     : fallback.skus;
 
   const finalSkus = skus.length > 0 ? skus : fallback.skus;
+  const defaultSkuId = finalSkus[0]?.id ?? "";
   const validSkuIds = new Set(finalSkus.map((s) => s.id));
   const selectedBreakEvenSkuId =
     typeof obj.selectedBreakEvenSkuId === "string" &&
     validSkuIds.has(obj.selectedBreakEvenSkuId)
       ? obj.selectedBreakEvenSkuId
-      : finalSkus[0]!.id;
+      : defaultSkuId;
 
   const rawWallet = obj.wallet;
   const wallet: AdsWalletState =
@@ -2094,11 +1356,13 @@ export function normalizeAdsStudioState(
         .filter((c): c is AdsCampaignItem => Boolean(c && typeof c.id === "string" && typeof c.name === "string"))
         .map((c) => {
           const primarySkuId =
-            typeof c.skuId === "string" && validSkuIds.has(c.skuId) ? c.skuId : finalSkus[0]!.id;
+            typeof c.skuId === "string" && (validSkuIds.size === 0 || validSkuIds.has(c.skuId))
+              ? c.skuId
+              : defaultSkuId;
           const extraIds = Array.isArray(c.skuIds)
-            ? c.skuIds.filter((id): id is string => typeof id === "string" && validSkuIds.has(id))
+            ? c.skuIds.filter((id): id is string => typeof id === "string" && (validSkuIds.size === 0 || validSkuIds.has(id)))
             : [];
-          const mergedSkuIds = [...new Set([primarySkuId, ...extraIds])];
+          const mergedSkuIds = [...new Set([primarySkuId, ...extraIds].filter(Boolean))];
           const status: AdsCampaignStatus =
             c.status === "paused" || c.status === "depleted" ? c.status : "active";
           const parsedRoi =
@@ -2136,7 +1400,7 @@ export function normalizeAdsStudioState(
           title: v.title,
           videoSourcePath: typeof v.videoSourcePath === "string" ? v.videoSourcePath : "",
           sourceBot: typeof v.sourceBot === "string" ? v.sourceBot : "@Sản Xuất Video AI",
-          skuId: typeof v.skuId === "string" && validSkuIds.has(v.skuId) ? v.skuId : finalSkus[0]!.id,
+          skuId: typeof v.skuId === "string" && (validSkuIds.size === 0 || validSkuIds.has(v.skuId)) ? v.skuId : defaultSkuId,
           caption: typeof v.caption === "string" ? v.caption : "",
           hashtags: typeof v.hashtags === "string" ? v.hashtags : "",
           scheduledAt: typeof v.scheduledAt === "string" ? v.scheduledAt : "",
@@ -2154,7 +1418,7 @@ export function normalizeAdsStudioState(
           demo: Boolean(s.demo),
           kocHandle: typeof s.kocHandle === "string" ? s.kocHandle : "",
           sparkAuthCode: s.sparkAuthCode,
-          skuId: typeof s.skuId === "string" && validSkuIds.has(s.skuId) ? s.skuId : finalSkus[0]!.id,
+          skuId: typeof s.skuId === "string" && (validSkuIds.size === 0 || validSkuIds.has(s.skuId)) ? s.skuId : defaultSkuId,
           expiresAt: typeof s.expiresAt === "string" ? s.expiresAt : "30 ngày",
           hookRate3sPct: Math.max(0, Number(s.hookRate3sPct) || 0),
           roas: Math.max(0, Number(s.roas) || 0),
@@ -2215,7 +1479,7 @@ export function normalizeAdsStudioState(
             campaignType: typeof p.campaignType === "string" ? p.campaignType : "Campaign Sàn",
             scheduleWindow: typeof p.scheduleWindow === "string" ? p.scheduleWindow : "",
             registrationDeadline: typeof p.registrationDeadline === "string" ? p.registrationDeadline : "",
-            skuId: typeof p.skuId === "string" && validSkuIds.has(p.skuId) ? p.skuId : finalSkus[0]!.id,
+            skuId: typeof p.skuId === "string" && (validSkuIds.size === 0 || validSkuIds.has(p.skuId)) ? p.skuId : defaultSkuId,
             proposedPromoPrice: Math.max(0, Number(p.proposedPromoPrice) || 0),
             stackedShopVoucherPct: Math.max(0, Number(p.stackedShopVoucherPct) || 0),
             lockedStockQty: Math.max(0, Math.round(Number(p.lockedStockQty) || 0)),

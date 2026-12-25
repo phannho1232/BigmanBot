@@ -290,17 +290,15 @@ export function WarehouseProWorkspace({
           if (parsed) {
             setStudio(parsed);
             writeLocalWarehouseStudioState(bot.id, parsed);
-            if (notify) flashToast("Đã đồng bộ dữ liệu tồn kho FEFO, đơn hàng & hàng hoàn mới nhất từ máy chủ.");
+            if (notify) flashToast("Đã đồng bộ dữ liệu tồn kho, đơn hàng & hàng hoàn mới nhất từ máy chủ.");
             return;
           }
         }
-        const initial = readLocalWarehouseStudioState(bot.id, botMeta);
-        await putServerMemory(bot.id, bot.name, botMeta, initial);
       } catch {
         if (notify) flashToast("Đang dùng dữ liệu lưu cục bộ trên trình duyệt.");
       }
     },
-    [bot.id, bot.name, botMeta, flashToast, putServerMemory],
+    [bot.id, botMeta, flashToast],
   );
 
   useEffect(() => {
@@ -589,7 +587,7 @@ export function WarehouseProWorkspace({
     );
   };
 
-  const handleSyncCrossChannelEundanBuffer = () => {
+  const handleSyncCrossChannelBuffer = () => {
     if (!ctx.peerWarehouseBotMention) return;
     const summaryLines = evaluatedLots
       .map(
@@ -598,7 +596,7 @@ export function WarehouseProWorkspace({
       )
       .join("\n");
     dispatchPromptWithFlush(
-      `Hãy dùng coordinate_bots trao đổi ngay với đồng đội ${ctx.peerWarehouseBotMention} để đối chiếu tồn kho POS dùng chung của Eundan (ngưỡng cảnh báo < ${studio.rules.lowStockThreshold} hộp phải giữ đệm ${studio.rules.crossChannelBufferPerSite} hộp/sàn chống bán âm kho):\n${summaryLines}\n\nLập phương án cân đối tồn đệm 2 sàn ở chế độ Bản nháp (--draft) trình chủ shop phê duyệt.`,
+      `Hãy dùng coordinate_bots trao đổi ngay với đồng đội ${ctx.peerWarehouseBotMention} để đối chiếu tồn kho POS dùng chung đa sàn (ngưỡng cảnh báo < ${studio.rules.lowStockThreshold} phải giữ đệm ${studio.rules.crossChannelBufferPerSite} đơn vị/sàn chống bán âm kho):\n${summaryLines}\n\nLập phương án cân đối tồn đệm 2 sàn ở chế độ Bản nháp (--draft) trình chủ shop phê duyệt.`,
     );
   };
 
@@ -766,7 +764,7 @@ export function WarehouseProWorkspace({
                   value={`${lowStockLots.length} lô`}
                   hint={
                     ctx.peerWarehouseBotMention
-                      ? `Eundan 2 sàn: Giữ đệm ${studio.rules.crossChannelBufferPerSite} hộp/sàn khi < ${studio.rules.lowStockThreshold}`
+                      ? `Đa sàn: Giữ đệm ${studio.rules.crossChannelBufferPerSite}/sàn khi < ${studio.rules.lowStockThreshold}`
                       : "Cảnh báo đặt hàng bổ sung trước điểm ROP"
                   }
                   tone={lowStockLots.length > 0 ? "danger" : "ink"}
@@ -840,7 +838,7 @@ export function WarehouseProWorkspace({
                     {ctx.peerWarehouseBotMention && (
                       <button
                         type="button"
-                        onClick={handleSyncCrossChannelEundanBuffer}
+                        onClick={handleSyncCrossChannelBuffer}
                         className="inline-flex h-8 items-center gap-1.5 rounded-full border border-success/40 bg-success/15 px-3 text-[12px] font-semibold text-success hover:bg-success/25"
                       >
                         <ArrowLeftRight size={13} />
@@ -880,14 +878,14 @@ export function WarehouseProWorkspace({
                   <div className="grid grid-cols-1 gap-2.5 rounded-xl border border-hairline/50 bg-inset/70 p-3 sm:grid-cols-2 lg:grid-cols-4">
                     <input
                       type="text"
-                      placeholder="Tên sản phẩm (vd: Kem Chống Nắng Kangnam)"
+                      placeholder="Tên sản phẩm (vd: Áo sơ mi trắng Size M)"
                       value={newLot.skuName}
                       onChange={(e) => setNewLot({ ...newLot, skuName: e.target.value })}
                       className={fieldCls}
                     />
                     <input
                       type="text"
-                      placeholder="Mã SKU (vd: KN-SUN-50ML)"
+                      placeholder="Mã SKU (vd: SP-A01-M)"
                       value={newLot.skuCode}
                       onChange={(e) => setNewLot({ ...newLot, skuCode: e.target.value })}
                       className={fieldCls}
@@ -901,7 +899,7 @@ export function WarehouseProWorkspace({
                     />
                     <input
                       type="text"
-                      placeholder="Số lô Batch (vd: LOT-KN2608A)"
+                      placeholder="Số lô / Đợt nhập (vd: LOT-2608A)"
                       value={newLot.batchNo}
                       onChange={(e) => setNewLot({ ...newLot, batchNo: e.target.value })}
                       className={fieldCls}

@@ -12,23 +12,28 @@ import {
 } from "./report-engine";
 
 describe("report-engine", () => {
-  it("resolves exact sibling bot mentions and platform rules for all 4 shops", () => {
-    const kn = detectReportBotContext({ name: "Báo Cáo · TikTok Kangnam" });
-    expect(kn.platform).toBe("tiktok");
-    expect(mentionForDept(kn, "ads")).toBe("@Quản Lý Quảng Cáo · TikTok Kangnam");
-    expect(mentionForDept(kn, "koc")).toBe("@Book KOC · TikTok Kangnam");
-    expect(mentionForDept(kn, "warehouse")).toBe("@Kho Vận · TikTok Kangnam");
-    expect(mentionForDept(kn, "cskh")).toBe("@CSKH · TikTok Kangnam");
+  it("resolves neutral department mentions and platform rules for TikTok Shop and Shopee", () => {
+    const tt = detectReportBotContext({ name: "Báo Cáo · TikTok Shop" });
+    expect(tt.platform).toBe("tiktok");
+    expect(mentionForDept(tt, "ads")).toBe("Bộ phận Quảng Cáo TikTok");
+    expect(mentionForDept(tt, "koc")).toBe("Bộ phận Book KOC TikTok");
+    expect(mentionForDept(tt, "warehouse")).toBe("Bộ phận Kho Vận TikTok");
+    expect(mentionForDept(tt, "cskh")).toBe("Bộ phận CSKH TikTok");
 
-    const sp = detectReportBotContext({ name: "Báo Cáo · Shopee Eundan" });
+    const sp = detectReportBotContext({ name: "Báo Cáo · Shopee" });
     expect(sp.platform).toBe("shopee");
-    expect(mentionForDept(sp, "ads")).toBe("@Quản Lý Quảng Cáo · Shopee Eundan");
-    expect(mentionForDept(sp, "warehouse")).toBe("@Kho Vận · Shopee Eundan");
+    expect(mentionForDept(sp, "ads")).toBe("Bộ phận Quảng Cáo Shopee");
+    expect(mentionForDept(sp, "warehouse")).toBe("Bộ phận Kho Vận Shopee");
   });
 
-  it("handles CHƯA CÓ DỮ LIỆU cleanly without faking 0 revenue and detects red anomalies accurately", () => {
-    const meta = { name: "Báo Cáo · Shopee Eundan" };
+  it("defaults to clean CHƯA CÓ DỮ LIỆU state without fake demo revenue and detects red anomalies accurately", () => {
+    const meta = { name: "Báo Cáo · Shopee" };
     const ctx = detectReportBotContext(meta);
+    const defaultState = createDefaultReportStudioState(meta);
+    expect(computeReportFinancialSummary(defaultState.metrics).hasFinancialData).toBe(false);
+    expect(defaultState.skuMovers).toEqual([]);
+    expect(defaultState.actions).toEqual([]);
+
     const empty = createEmptyNoDataReportState(meta);
     const emptyFin = computeReportFinancialSummary(empty.metrics);
     expect(emptyFin.hasFinancialData).toBe(false);
@@ -37,7 +42,6 @@ describe("report-engine", () => {
     expect(formatZalo60sReport(empty, ctx)).toContain("CHƯA CÓ DỮ LIỆU");
 
     const state = createDefaultReportStudioState(meta);
-    state.metrics.demo = undefined;
     state.metrics.grossGmv = 10_000_000;
     state.metrics.cancelReturnGmv = 1_000_000;
     state.metrics.avg7dNetGmv = 12_000_000;

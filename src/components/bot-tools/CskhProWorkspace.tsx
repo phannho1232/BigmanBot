@@ -267,13 +267,11 @@ export function CskhProWorkspace({
             return;
           }
         }
-        const initial = readLocalCskhStudioState(bot.id, botMeta);
-        await putServerMemory(bot.id, bot.name, botMeta, initial);
       } catch {
         if (notify) flashToast("Đang dùng dữ liệu lưu cục bộ trên trình duyệt.");
       }
     },
-    [bot.id, bot.name, botMeta, flashToast, putServerMemory],
+    [bot.id, botMeta, flashToast],
   );
 
   useEffect(() => {
@@ -543,7 +541,7 @@ export function CskhProWorkspace({
 
   const handleAiDraftTicketReply = (tkt: CskhTicketItem) => {
     dispatchPromptWithFlush(
-      `Dựa trên 6 tệp sổ tay references/ của gian hàng ${ctx.brandLabel}, hãy soạn câu trả lời Bản nháp an toàn tuyệt đối (0 vi phạm VÙNG B, đúng quy tắc ${ctx.industry === "tpbvsk" ? "TPBVSK Eundan" : "Mỹ phẩm"}) cho ca [${tkt.priority}] của khách ${tkt.customerName} (Đơn: ${tkt.orderCode}):\n- Khách nhắn: "${tkt.customerMessage}"\nSau khi kiểm tra bằng cskh-studio.mjs check-message, hãy cập nhật bản nháp vào ca này qua lệnh node .agents/skills/cskh-studio-sync/scripts/cskh-studio.mjs upsert-ticket --order "${tkt.orderCode}" --reply "<nội dung>".`,
+      `Dựa trên quy chuẩn CSKH của gian hàng ${ctx.brandLabel}, hãy soạn câu trả lời Bản nháp an toàn tuyệt đối (0 vi phạm VÙNG B${ctx.industry === "tpbvsk" ? ", đủ khuyến cáo TPBVSK" : ctx.industry === "cosmetics" ? ", đúng quy định Mỹ phẩm" : ""}) cho ca [${tkt.priority}] của khách ${tkt.customerName} (Đơn: ${tkt.orderCode}):\n- Khách nhắn: "${tkt.customerMessage}"\nSau khi kiểm tra an toàn, hãy cập nhật bản nháp vào ca này trong ${CSKH_MEMORY_PATH}.`,
     );
   };
 
@@ -739,8 +737,7 @@ export function CskhProWorkspace({
                       1. Hàng Đợi Trực Ca Hỗ Trợ Khách Hàng (Sàng Lọc P0 / P1 / P2)
                     </h2>
                     <p className="text-[12px] text-ink-secondary">
-                      Mọi câu trả lời nháp trên bảng đều được quét tự động qua tường lửa Vùng B & Luật{" "}
-                      {ctx.industry === "tpbvsk" ? "TPBVSK" : "Mỹ phẩm"} trước khi sao chép gửi khách.
+                      Mọi câu trả lời nháp trên bảng đều được quét tự động qua tường lửa Vùng B{ctx.industry === "tpbvsk" ? " & Luật TPBVSK" : ctx.industry === "cosmetics" ? " & Luật Mỹ phẩm" : ""} trước khi sao chép gửi khách.
                     </p>
                   </div>
 

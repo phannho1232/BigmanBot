@@ -13,7 +13,6 @@ import {
   evaluateAdsWallet,
   evaluatePlatformPromoItem,
   MANDATORY_ADS_TPBVSK_DISCLAIMER,
-  normalizeAdsStudioState,
   parseAdsMemoryDoc,
   scanAdsCreativeGuardrails,
   serializeAdsMemoryDoc,
@@ -21,47 +20,47 @@ import {
 } from "./ads-engine";
 
 describe("ads-engine", () => {
-  it("resolves exact platform, dual TikTok Studio capability, and sibling mentions across all 4 Ads bots", () => {
-    const ttKn = detectAdsBotContext({ name: "Quản Lý Quảng Cáo · TikTok Kangnam" });
-    expect(ttKn.platform).toBe("tiktok");
-    expect(ttKn.industry).toBe("cosmetics");
-    expect(ttKn.supportsTikTokStudio).toBe(true);
-    expect(ttKn.warehouseBotMention).toBe("@Kho Vận · TikTok Kangnam");
-    expect(ttKn.kocBotMention).toBe("@Book KOC · TikTok Kangnam");
-    expect(ttKn.promoBotMention).toBe("@Khuyến Mãi & Chiến Dịch Sàn");
-    expect(ttKn.mandatoryTpbvskDisclaimer).toBeNull();
+  it("defaults to general multi-industry context while supporting cosmetics and TPBVSK modes", () => {
+    const generalTikTok = detectAdsBotContext({ name: "Bộ Phận Quảng Cáo TikTok" });
+    expect(generalTikTok.platform).toBe("tiktok");
+    expect(generalTikTok.industry).toBe("general");
+    expect(generalTikTok.supportsTikTokStudio).toBe(true);
+    expect(generalTikTok.warehouseBotMention).toBe("Bộ phận Kho Vận TikTok");
+    expect(generalTikTok.kocBotMention).toBe("Bộ phận Book KOC TikTok");
+    expect(generalTikTok.mandatoryTpbvskDisclaimer).toBeNull();
 
-    const ttRn = detectAdsBotContext({ name: "Quản Lý Quảng Cáo · TikTok Ronas" });
-    expect(ttRn.brandKey).toBe("ronas");
-    expect(ttRn.supportsTikTokStudio).toBe(true);
-    expect(ttRn.warehouseBotMention).toBe("@Kho Vận · TikTok Ronas");
+    const ttCosmetics = detectAdsBotContext({
+      name: "Quản Lý Quảng Cáo · TikTok",
+      soul: "Chạy Ads ngành mỹ phẩm skincare",
+    });
+    expect(ttCosmetics.platform).toBe("tiktok");
+    expect(ttCosmetics.industry).toBe("cosmetics");
+    expect(ttCosmetics.supportsTikTokStudio).toBe(true);
 
-    const ttEd = detectAdsBotContext({ name: "Quản Lý Quảng Cáo · TikTok Eundan" });
-    expect(ttEd.platform).toBe("tiktok");
-    expect(ttEd.industry).toBe("tpbvsk");
-    expect(ttEd.supportsTikTokStudio).toBe(true);
-    expect(ttEd.mandatoryTpbvskDisclaimer).toBe(MANDATORY_ADS_TPBVSK_DISCLAIMER);
-
-    const spEd = detectAdsBotContext({ name: "Quản Lý Quảng Cáo · Shopee Eundan" });
-    expect(spEd.platform).toBe("shopee");
-    expect(spEd.industry).toBe("tpbvsk");
-    expect(spEd.supportsTikTokStudio).toBe(false);
-    expect(spEd.defaultTargetCirOrTacosPct).toBe(11);
-    expect(spEd.warehouseBotMention).toBe("@Kho Vận · Shopee Eundan");
+    const spTpbvsk = detectAdsBotContext({
+      name: "Quản Lý Quảng Cáo · Shopee",
+      soul: "Tối ưu Shopee Ads ngành TPBVSK",
+    });
+    expect(spTpbvsk.platform).toBe("shopee");
+    expect(spTpbvsk.industry).toBe("tpbvsk");
+    expect(spTpbvsk.supportsTikTokStudio).toBe(false);
+    expect(spTpbvsk.defaultTargetCirOrTacosPct).toBe(11);
+    expect(spTpbvsk.warehouseBotMention).toBe("Bộ phận Kho Vận Shopee");
+    expect(spTpbvsk.mandatoryTpbvskDisclaimer).toBe(MANDATORY_ADS_TPBVSK_DISCLAIMER);
   });
 
   it("computes SKU break-even ROAS, target CPA, 3x CPA learning threshold, stock lock, and multi-SKU combined math", () => {
     const math = computeSkuBreakEven({
       id: "sku-1",
-      skuCode: "KN-TSW-PEEL50",
-      name: "Mặt Nạ Tosowoong 50ml",
+      skuCode: "SKU-HERO-01",
+      name: "Sản phẩm Chủ lực A",
       listPrice: 400_000,
       shopDiscountPct: 0,
       estimatedCogs: 120_000,
       platformAndAffiliateFeePct: 20,
       targetProfitMarginPct: 10,
       currentStock: 98,
-      registrationCode: "212799/23/CBMP-QLD",
+      registrationCode: "",
     });
 
     expect(math.netSellingPrice).toBe(400_000);
@@ -77,15 +76,15 @@ describe("ads-engine", () => {
 
     const lowStockMath = computeSkuBreakEven({
       id: "sku-low",
-      skuCode: "RN-STEMCELL-10X5",
-      name: "Ronas Stem Cell",
+      skuCode: "SKU-LOW-02",
+      name: "Sản phẩm Tồn Thấp B",
       listPrice: 549_000,
       shopDiscountPct: 5,
       estimatedCogs: 198_000,
       platformAndAffiliateFeePct: 22,
       targetProfitMarginPct: 12,
       currentStock: 16,
-      registrationCode: "276415/25/CBMP-QLD",
+      registrationCode: "",
     });
     expect(lowStockMath.stockLockedForScale).toBe(true);
 
@@ -97,27 +96,27 @@ describe("ads-engine", () => {
   });
 
   it("enforces 3x CPA learning guard, GMV Max vs Manual group, Target ROI warnings, and TikTok funnel diagnosis", () => {
-    const ctx = detectAdsBotContext({ name: "Quản Lý Quảng Cáo · TikTok Kangnam" });
+    const ctx = detectAdsBotContext({ name: "Quản Lý Quảng Cáo · TikTok" });
     const healthySku = computeSkuBreakEven({
-      id: "kn-1",
-      skuCode: "KN-TSW-PEEL50",
-      name: "Tosowoong Peel Gel",
+      id: "sku-1",
+      skuCode: "SKU-HERO-01",
+      name: "Đầm Thiết Kế Chủ Lực",
       listPrice: 400_000,
       shopDiscountPct: 0,
       estimatedCogs: 140_000,
       platformAndAffiliateFeePct: 20,
       targetProfitMarginPct: 10,
       currentStock: 98,
-      registrationCode: "212799/23/CBMP-QLD",
+      registrationCode: "",
     });
 
     expect(campaignGroupOfFormat("gmv_max")).toBe("gmv_max");
     expect(campaignGroupOfFormat("gmv_max_shopee")).toBe("gmv_max");
     expect(campaignGroupOfFormat("vsa")).toBe("manual");
     expect(campaignGroupOfFormat("search_ads")).toBe("manual");
-    expect(campaignSkuIds({ skuId: "kn-1", skuIds: ["kn-1", "kn-2", "kn-1"] })).toEqual([
-      "kn-1",
-      "kn-2",
+    expect(campaignSkuIds({ skuId: "sku-1", skuIds: ["sku-1", "sku-2", "sku-1"] })).toEqual([
+      "sku-1",
+      "sku-2",
     ]);
 
     const learning = evaluateAdsCampaign(
@@ -125,7 +124,7 @@ describe("ads-engine", () => {
         id: "c1",
         name: "Learning Camp",
         format: "vsa",
-        skuId: "kn-1",
+        skuId: "sku-1",
         dailyBudget: 500_000,
         targetRoi: 1.5,
         spendToday: 120_000,
@@ -148,7 +147,7 @@ describe("ads-engine", () => {
         id: "c2",
         name: "Losing Camp",
         format: "vsa",
-        skuId: "kn-1",
+        skuId: "sku-1",
         dailyBudget: 600_000,
         spendToday: 450_000,
         adsGmvToday: 400_000,
@@ -169,7 +168,7 @@ describe("ads-engine", () => {
         id: "c3",
         name: "Winning Camp",
         format: "gmv_max",
-        skuId: "kn-1",
+        skuId: "sku-1",
         dailyBudget: 800_000,
         targetRoi: 9.8,
         spendToday: 500_000,
@@ -193,7 +192,7 @@ describe("ads-engine", () => {
         id: "c4",
         name: "Low Stock Winner",
         format: "gmv_max",
-        skuId: "kn-1",
+        skuId: "sku-1",
         dailyBudget: 800_000,
         spendToday: 500_000,
         adsGmvToday: 2_500_000,
@@ -237,19 +236,22 @@ describe("ads-engine", () => {
     expect(healthy.estimatedDaysLeft).toBe(4);
   });
 
-  it("enforces Anti-Loss Gate voucher stacking and Eundan shared POS buffer on platform promotions", () => {
-    const spEdCtx = detectAdsBotContext({ name: "Quản Lý Quảng Cáo · Shopee Eundan" });
-    const eundanSku = {
-      id: "sp-ed-c60",
-      skuCode: "SP-ED-60V",
-      name: "Korea Eundan 60 viên",
+  it("enforces Anti-Loss Gate voucher stacking and stock buffer on platform promotions", () => {
+    const spTpbvskCtx = detectAdsBotContext({
+      name: "Quản Lý Quảng Cáo · Shopee",
+      soul: "Ngành TPBVSK",
+    });
+    const vitSku = {
+      id: "sku-vit-60",
+      skuCode: "VIT-C-60V",
+      name: "Viên uống Vitamin C 60 viên",
       listPrice: 250_000,
       shopDiscountPct: 4,
       estimatedCogs: 105_000,
       platformAndAffiliateFeePct: 18,
       targetProfitMarginPct: 12,
       currentStock: 20,
-      registrationCode: "27/2025/ĐKSP",
+      registrationCode: "ĐKSP-01",
     };
 
     const lossPromo = evaluatePlatformPromoItem(
@@ -259,34 +261,34 @@ describe("ads-engine", () => {
         campaignType: "Flash Sale",
         scheduleWindow: "12:00 - 13:00",
         registrationDeadline: "Hôm nay",
-        skuId: "sp-ed-c60",
+        skuId: "sku-vit-60",
         proposedPromoPrice: 149_000,
         stackedShopVoucherPct: 18,
         lockedStockQty: 10,
         status: "open_invite",
         note: "",
       },
-      eundanSku,
-      spEdCtx,
+      vitSku,
+      spTpbvskCtx,
     );
     expect(lossPromo.verdict).toBe("blocked_loss");
 
     const stockBlockedPromo = evaluatePlatformPromoItem(
       {
         id: "p-stock",
-        programName: "Mega Sale Eundan",
+        programName: "Mega Sale Cuối Tháng",
         campaignType: "Mega Campaign",
         scheduleWindow: "Cả ngày",
         registrationDeadline: "Thứ 6",
-        skuId: "sp-ed-c60",
+        skuId: "sku-vit-60",
         proposedPromoPrice: 229_000,
         stackedShopVoucherPct: 4,
         lockedStockQty: 18,
         status: "open_invite",
         note: "",
       },
-      eundanSku,
-      spEdCtx,
+      vitSku,
+      spTpbvskCtx,
     );
     expect(stockBlockedPromo.verdict).toBe("blocked_stock");
     expect(stockBlockedPromo.remainingStockAfterLock).toBe(2);
@@ -294,19 +296,19 @@ describe("ads-engine", () => {
     const eligiblePromo = evaluatePlatformPromoItem(
       {
         id: "p-ok",
-        programName: "Mega Sale Eundan",
+        programName: "Mega Sale Cuối Tháng",
         campaignType: "Mega Campaign",
         scheduleWindow: "Cả ngày",
         registrationDeadline: "Thứ 6",
-        skuId: "sp-ed-c60",
+        skuId: "sku-vit-60",
         proposedPromoPrice: 229_000,
         stackedShopVoucherPct: 4,
         lockedStockQty: 12,
         status: "open_invite",
         note: "",
       },
-      eundanSku,
-      spEdCtx,
+      vitSku,
+      spTpbvskCtx,
     );
     expect(eligiblePromo.verdict).toBe("eligible");
     expect(eligiblePromo.netProfitPerOrder).toBeGreaterThan(20_000);
@@ -316,7 +318,7 @@ describe("ads-engine", () => {
     expect(
       classifyShopeeKeyword({
         id: "k1",
-        keyword: "vitamin c eundan",
+        keyword: "đầm thiết kế chính hãng",
         matchType: "exact",
         isBrandKeyword: true,
         clicks: 40,
@@ -329,7 +331,7 @@ describe("ads-engine", () => {
     expect(
       classifyShopeeKeyword({
         id: "k2",
-        keyword: "vitamin c 1000mg hàn quốc",
+        keyword: "váy dự tiệc sang trọng",
         matchType: "broad",
         isBrandKeyword: false,
         clicks: 35,
@@ -343,7 +345,7 @@ describe("ads-engine", () => {
       classifyShopeeKeyword(
         {
           id: "k3",
-          keyword: "viên sủi giảm cân",
+          keyword: "áo khoác giá rẻ",
           matchType: "broad",
           isBrandKeyword: false,
           clicks: 28,
@@ -358,7 +360,7 @@ describe("ads-engine", () => {
     expect(
       classifyShopeeKeyword({
         id: "k4",
-        keyword: "korea eundan 60v",
+        keyword: "chân váy chữ a",
         matchType: "broad",
         isBrandKeyword: false,
         clicks: 8,
@@ -369,8 +371,19 @@ describe("ads-engine", () => {
     ).toBe("learning");
   });
 
-  it("scans cosmetics & TPBVSK creative copy for Zone B, rival platforms, medical claims, and mandatory disclaimer", () => {
-    const ttCosmetics = detectAdsBotContext({ name: "Quản Lý Quảng Cáo · TikTok Kangnam" });
+  it("scans general, cosmetics & TPBVSK creative copy for Zone B, rival platforms, medical claims, and mandatory disclaimer", () => {
+    const generalTikTok = detectAdsBotContext({ name: "Quản Lý Quảng Cáo · TikTok" });
+    expect(
+      scanAdsCreativeGuardrails(
+        "Đầm thiết kế chất liệu lụa mềm mát, bấm ngay giỏ vàng nhận ưu đãi!",
+        generalTikTok,
+      ).clean,
+    ).toBe(true);
+
+    const ttCosmetics = detectAdsBotContext({
+      name: "Quản Lý Quảng Cáo · TikTok",
+      soul: "Ngành mỹ phẩm",
+    });
     const badCosmetics = scanAdsCreativeGuardrails(
       "Kem trị nám đặc trị trắng cấp tốc Before - After, nhắn Zalo 0912345678 hoặc qua Shopee mua rẻ hơn",
       ttCosmetics,
@@ -387,72 +400,90 @@ describe("ads-engine", () => {
       ]),
     );
 
-    const spTpbvsk = detectAdsBotContext({ name: "Quản Lý Quảng Cáo · Shopee Eundan" });
+    const spTpbvsk = detectAdsBotContext({
+      name: "Quản Lý Quảng Cáo · Shopee",
+      soul: "Ngành TPBVSK",
+    });
     const missingDisc = scanAdsCreativeGuardrails(
-      "Viên uống Korea Eundan Vitamin C 1000mg bổ sung Vitamin C, hỗ trợ chống oxy hóa mỗi sáng.",
+      "Viên uống Vitamin C 1000mg bổ sung Vitamin C, hỗ trợ chống oxy hóa mỗi sáng.",
       spTpbvsk,
     );
     expect(missingDisc.missingTpbvskDisclaimer).toBe(true);
     expect(missingDisc.clean).toBe(false);
 
     const fixedCopy = appendAdsTpbvskDisclaimer(
-      "Viên uống Korea Eundan Vitamin C 1000mg bổ sung Vitamin C, hỗ trợ chống oxy hóa mỗi sáng.",
+      "Viên uống Vitamin C 1000mg bổ sung Vitamin C, hỗ trợ chống oxy hóa mỗi sáng.",
     );
     const cleanRes = scanAdsCreativeGuardrails(fixedCopy, spTpbvsk);
     expect(cleanRes.clean).toBe(true);
   });
 
-  it("seeds all 18 real KN-04 SKUs with skuCode across 4 shops, backfills v1 cleared state cleanly, and round-trips markdown", () => {
-    const kn = createDefaultAdsStudioState({ name: "Quản Lý Quảng Cáo · TikTok Kangnam" });
-    const rn = createDefaultAdsStudioState({ name: "Quản Lý Quảng Cáo · TikTok Ronas" });
-    const ttEd = createDefaultAdsStudioState({ name: "Quản Lý Quảng Cáo · TikTok Eundan" });
-    const spEd = createDefaultAdsStudioState({ name: "Quản Lý Quảng Cáo · Shopee Eundan" });
+  it("starts with empty brand-free default state and round-trips real customer campaigns through markdown", () => {
+    const spMeta = { name: "Bộ Phận Quảng Cáo Shopee" };
+    const state = createDefaultAdsStudioState(spMeta);
+    expect(state.skus).toEqual([]);
+    expect(state.campaigns).toEqual([]);
+    expect(state.keywords).toEqual([]);
+    expect(state.promoCampaigns).toEqual([]);
+    expect(state.wallet.balanceVnd).toBeNull();
 
-    expect(kn.skus).toHaveLength(7);
-    expect(rn.skus).toHaveLength(2);
-    expect(ttEd.skus).toHaveLength(4);
-    expect(spEd.skus).toHaveLength(5);
-
-    for (const st of [kn, rn, ttEd, spEd]) {
-      expect(st.wallet.balanceVnd).toBeNull();
-      for (const sku of st.skus) {
-        expect(Boolean(sku.skuCode && sku.skuCode.length >= 5)).toBe(true);
-      }
-    }
-
-    const cleared = clearDemoAdsItems(kn);
-    expect(cleared.skus).toHaveLength(7);
-    expect(cleared.campaigns).toHaveLength(0);
-    expect(cleared.videoQueue).toHaveLength(0);
-    expect(cleared.promoCampaigns).toHaveLength(0);
-
-    const migratedLegacyCleared = normalizeAdsStudioState(
+    state.skus.push({
+      id: "sku-dress-1",
+      skuCode: "VAY-A35",
+      name: "Đầm hai dây phối ren",
+      listPrice: 380_000,
+      shopDiscountPct: 5,
+      estimatedCogs: 140_000,
+      platformAndAffiliateFeePct: 16,
+      targetProfitMarginPct: 15,
+      currentStock: 60,
+      registrationCode: "",
+    });
+    state.selectedBreakEvenSkuId = "sku-dress-1";
+    state.campaigns.push(
       {
-        version: 1,
-        selectedBreakEvenSkuId: "kn-tsw-peel50",
-        skus: kn.skus.map(({ skuCode: _omit, ...legacySku }) => legacySku),
-        campaigns: [],
-        videoQueue: [],
-        sparkCodes: [],
-        keywords: [],
-        budget: kn.budget,
+        id: "camp-1",
+        name: "GMV Max · Đầm A35",
+        format: "gmv_max_shopee",
+        skuId: "sku-dress-1",
+        dailyBudget: 500_000,
+        spendToday: 300_000,
+        adsGmvToday: 2_400_000,
+        ordersToday: 7,
+        hookRate3sPct: 0,
+        ctrPct: 2.1,
+        crPct: 3.2,
+        note: "",
       },
-      { name: "Quản Lý Quảng Cáo · TikTok Kangnam" },
+      {
+        id: "camp-demo",
+        demo: true,
+        name: "Demo Camp",
+        format: "search_ads",
+        skuId: "sku-dress-1",
+        dailyBudget: 200_000,
+        spendToday: 50_000,
+        adsGmvToday: 0,
+        ordersToday: 0,
+        hookRate3sPct: 0,
+        ctrPct: 1,
+        crPct: 0,
+        note: "",
+      },
     );
-    expect(migratedLegacyCleared?.skus[0]?.skuCode).toBe("KN-TSW-PEEL50");
-    expect(migratedLegacyCleared?.promoCampaigns).toHaveLength(0);
-    expect(migratedLegacyCleared?.wallet.balanceVnd).toBeNull();
 
-    const spCtx = detectAdsBotContext({ name: "Quản Lý Quảng Cáo · Shopee Eundan" });
-    const summary = summarizeAdsPortfolio(spEd, spCtx);
-    expect(summary.shopTacosPct).not.toBeNull();
+    const cleared = clearDemoAdsItems(state);
+    expect(cleared.skus).toHaveLength(1);
+    expect(cleared.campaigns).toHaveLength(1);
+
+    const spCtx = detectAdsBotContext(spMeta);
+    const summary = summarizeAdsPortfolio(cleared, spCtx);
     expect(summary.gmvMaxCount).toBe(1);
-    expect(summary.manualCount).toBe(2);
+    expect(summary.manualCount).toBe(0);
 
-    const doc = serializeAdsMemoryDoc("Quản Lý Quảng Cáo · Shopee Eundan", spEd);
-    const parsed = parseAdsMemoryDoc(doc, { name: "Quản Lý Quảng Cáo · Shopee Eundan" });
-    expect(parsed?.skus).toHaveLength(5);
-    expect(parsed?.keywords).toHaveLength(3);
-    expect(parsed?.promoCampaigns).toHaveLength(2);
+    const doc = serializeAdsMemoryDoc(spMeta.name, cleared);
+    const parsed = parseAdsMemoryDoc(doc, spMeta);
+    expect(parsed?.skus).toHaveLength(1);
+    expect(parsed?.campaigns).toHaveLength(1);
   });
 });

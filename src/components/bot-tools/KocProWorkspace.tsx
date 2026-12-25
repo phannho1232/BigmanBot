@@ -316,13 +316,11 @@ export function KocProWorkspace({
             return;
           }
         }
-        const initial = readLocalKocStudioState(bot.id, botMeta);
-        await putServerMemory(bot.id, bot.name, initial);
       } catch {
         if (notify) flashToast("Đang dùng dữ liệu lưu cục bộ trên trình duyệt.");
       }
     },
-    [bot.id, bot.name, botMeta, flashToast, putServerMemory],
+    [bot.id, botMeta, flashToast],
   );
 
   useEffect(() => {

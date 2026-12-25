@@ -1,5 +1,5 @@
 export type CskhPlatform = "tiktok" | "shopee";
-export type CskhIndustry = "cosmetics" | "tpbvsk";
+export type CskhIndustry = "general" | "cosmetics" | "tpbvsk";
 export type CskhTicketPriority = "P0" | "P1" | "P2";
 export type CskhTicketStatus = "open" | "waiting_customer" | "resolved";
 export type CskhReviewStatus = "pending_3b" | "replied_3b";
@@ -64,7 +64,7 @@ export interface CskhStudioState {
 export interface CskhBotContext {
   platform: CskhPlatform;
   industry: CskhIndustry;
-  brandKey: "kangnam" | "ronas" | "eundan" | "generic";
+  brandKey: "generic";
   brandDisplayName: string;
   brandLabel: string;
   headerTitle: string;
@@ -99,11 +99,14 @@ export interface GuardrailScanResult {
   violations: GuardrailViolation[];
 }
 
-const STORAGE_PREFIX = "bigman_cskh_studio_v1:";
+const STORAGE_PREFIX = "bigman_cskh_studio_v2:";
 export const CSKH_MEMORY_PATH = "memory/cskh-studio.md";
 
 export const MANDATORY_TPBVSK_DISCLAIMER =
   "Thực phẩm này không phải là thuốc và không có tác dụng thay thế thuốc chữa bệnh.";
+
+const GENERAL_FIREWALL_SUMMARY =
+  "TƯỜNG LỬA AN TOÀN CHAT SÀN & VÙNG B (KHÓA CỨNG): (1) Cấm 100% gửi SĐT, Hotline, Zalo, FB, link ngoài, STK/QR chuyển khoản riêng hoặc nhắc tên sàn đối thủ. (2) Cấm gợi ý khách hủy yêu cầu hoàn tiền trên sàn để chuyển khoản riêng hoặc hứa tặng tiền/quà đổi đánh giá 5 sao. (3) Khiếu nại gay gắt, nghi tráo hàng hoặc sự cố nghiêm trọng -> gắn P0, giữ thái độ cầu thị, xin ảnh/video mở hộp ngay trong chat sàn và báo quản lý xử lý.";
 
 const COSMETICS_FIREWALL_SUMMARY =
   "TƯỜNG LỬA PHÁP LÝ MỸ PHẨM & VÙNG B (KHÓA CỨNG): (1) Cấm 100% gửi SĐT, Hotline, Zalo, FB, link ngoài, STK/QR chuyển khoản riêng, nhắc tên sàn đối thủ hoặc tặng tiền/quà đổi 5 sao. (2) Cấm claim y tế & cam kết tuyệt đối: đặc trị, chữa khỏi, hết sạch 100%, vĩnh viễn, trắng cấp tốc, lột tẩy, thuốc kê đơn. (3) Khách báo đỏ rát, ngứa, sưng, mụn nước hoặc mới peel/laser -> DỪNG bán hàng, khuyên tạm ngưng SP, xin ảnh + mã đơn trong chat sàn và chuyển khẩn P0 sang Zalo ngay.";
@@ -122,40 +125,84 @@ export function detectCskhBotContext(botMeta: {
   const nameAndTitle = `${botMeta.name ?? ""} ${botMeta.title ?? ""}`.toLowerCase();
   const fullText = `${nameAndTitle} ${botMeta.soul ?? ""}`.toLowerCase();
   const platform: CskhPlatform = nameAndTitle.includes("shopee") ? "shopee" : "tiktok";
-  const isEundan = fullText.includes("eundan");
-  const isTpbvsk = isEundan || fullText.includes("tpbvsk") || fullText.includes("vitamin");
-  const industry: CskhIndustry = isTpbvsk ? "tpbvsk" : "cosmetics";
+  const isTpbvsk =
+    fullText.includes("tpbvsk") ||
+    fullText.includes("thực phẩm bảo vệ sức khỏe") ||
+    fullText.includes("thực phẩm chức năng") ||
+    fullText.includes("vitamin");
+  const isCosmetics =
+    !isTpbvsk &&
+    (fullText.includes("mỹ phẩm") ||
+      fullText.includes("cosmetics") ||
+      fullText.includes("skincare") ||
+      fullText.includes("dưỡng da"));
+  const industry: CskhIndustry = isTpbvsk ? "tpbvsk" : isCosmetics ? "cosmetics" : "general";
 
-  let brandKey: CskhBotContext["brandKey"] = "generic";
-  let brandDisplayName = industry === "tpbvsk" ? "Gian hàng TPBVSK" : "Gian hàng Mỹ phẩm";
-  let brandLabel = platform === "shopee" ? "Shopee CSKH" : "TikTok Shop CSKH";
-  let warehouseBotMention = platform === "shopee" ? "Bộ phận Kho Vận Shopee" : "Bộ phận Kho Vận TikTok";
-  let reportBotMention = platform === "shopee" ? "Bộ phận Báo Cáo Shopee" : "Bộ phận Báo Cáo TikTok";
+  const brandKey: CskhBotContext["brandKey"] = "generic";
+  const brandDisplayName = "Gian hàng chính hãng";
+  const brandLabel = platform === "shopee" ? "Shopee CSKH" : "TikTok Shop CSKH";
+  const warehouseBotMention = platform === "shopee" ? "Bộ phận Kho Vận Shopee" : "Bộ phận Kho Vận TikTok";
+  const reportBotMention = platform === "shopee" ? "Bộ phận Báo Cáo Shopee" : "Bộ phận Báo Cáo TikTok";
 
-  if (fullText.includes("kangnam")) {
-    brandKey = "kangnam";
-    brandDisplayName = "Mỹ phẩm Kangnam";
-    brandLabel = `${platform === "shopee" ? "Shopee" : "TikTok Shop"} · Mỹ phẩm Kangnam`;
-    warehouseBotMention =
-      platform === "shopee" ? "@Kho Vận · Shopee Kangnam" : "@Kho Vận · TikTok Kangnam";
-    reportBotMention =
-      platform === "shopee" ? "@Báo Cáo · Shopee Kangnam" : "@Báo Cáo · TikTok Kangnam";
-  } else if (fullText.includes("ronas")) {
-    brandKey = "ronas";
-    brandDisplayName = "Mỹ phẩm Ronas";
-    brandLabel = `${platform === "shopee" ? "Shopee" : "TikTok Shop"} · Mỹ phẩm Ronas`;
-    warehouseBotMention =
-      platform === "shopee" ? "@Kho Vận · Shopee Ronas" : "@Kho Vận · TikTok Ronas";
-    reportBotMention =
-      platform === "shopee" ? "@Báo Cáo · Shopee Ronas" : "@Báo Cáo · TikTok Ronas";
-  } else if (isEundan) {
-    brandKey = "eundan";
-    brandDisplayName = "Eundan Chính Hãng";
-    brandLabel = `${platform === "shopee" ? "Shopee" : "TikTok Shop"} · Eundan (TPBVSK)`;
-    warehouseBotMention =
-      platform === "shopee" ? "@Kho Vận · Shopee Eundan" : "@Kho Vận · TikTok Eundan";
-    reportBotMention =
-      platform === "shopee" ? "@Báo Cáo · Shopee Eundan" : "@Báo Cáo · TikTok Eundan";
+  if (industry === "general") {
+    return {
+      platform,
+      industry: "general",
+      brandKey,
+      brandDisplayName,
+      brandLabel,
+      headerTitle:
+        platform === "shopee"
+          ? "Trung Tâm Trực Ca CSKH, Đánh Giá 5 Sao & Chống Sao Quả Tạ Shopee"
+          : "Trung Tâm Trực Ca CSKH, Đánh Giá & Kiểm Duyệt Vùng B TikTok Shop",
+      headerSubtitle:
+        platform === "shopee"
+          ? "Sàng lọc hội thoại P0/P1/P2, giữ phản hồi Shopee Chat 12h >= 90%, xử lý đánh giá 1–3 sao theo 3B và khóa cứng tường lửa Vùng B."
+          : "Sàng lọc hội thoại P0/P1/P2, giữ phản hồi TikTok Chat 24h >= 95%, xử lý đánh giá 1–3 sao theo 3B và khóa cứng tường lửa Vùng B.",
+      slaWindowLabel:
+        platform === "shopee"
+          ? "Phản hồi Chat 12h (không tính tin tự động)"
+          : "Phản hồi Chat 24h TikTok Shop",
+      defaultSlaTargetPct: platform === "shopee" ? 90 : 95,
+      platformHealthBadge:
+        platform === "shopee"
+          ? "Chuẩn Shopee: Chat 12h >= 90% · Shop >= 4.8⭐ · 0 Sao Quả Tạ"
+          : "Chuẩn TikTok: Chat 24h >= 95% · Shop >= 4.8⭐ · NRR < 2%",
+      mandatoryTpbvskDisclaimer: null,
+      screeningTitle: "3 Câu Hỏi Sàng Lọc Nhu Cầu & Chốt Đơn Nhanh (Gọn 2–3 Ý / Lượt)",
+      screeningQuestions: [
+        "1. Phân loại & Quy cách: Hỏi rõ mẫu mã, màu sắc, kích cỡ (size/thông số) hoặc mục đích sử dụng khách đang tìm.",
+        "2. Thời gian & Ưu đãi: Xác nhận khu vực nhận hàng dự kiến và hướng dẫn áp mã giảm giá/freeship có sẵn trên giỏ hàng.",
+        "3. Hỗ trợ đơn hàng (nếu khiếu nại): Xin mã đơn hàng + ảnh/video mở kiện ngay tại khung chat sàn để đối chiếu xử lý nhanh.",
+      ],
+      counselingGuideTitle: "Nguyên Tắc Trực Ca CSKH Đa Ngành & Quy Trình Hậu Mãi 3B",
+      counselingGuideSteps: [
+        {
+          label: "🚨 Ca Khẩn P0",
+          detail:
+            "Khách bức xúc dọa khiếu nại, nghi hàng lỗi nặng hoặc gạ giao dịch ngoài sàn -> Giữ thái độ cầu thị, tuyệt đối không cãi tay đôi, xin mã đơn trong chat sàn và báo quản lý xử lý ngay.",
+        },
+        {
+          label: "🟠 Ca Phối Hợp Kho P1",
+          detail:
+            "Giao thiếu món, nhầm màu/size, móp hỏng do vận chuyển -> Xin lỗi khách, xin video mở hộp trong chat sàn, phối hợp Kho Vận kiểm tra camera đóng gói và hướng dẫn đổi trả đúng luồng sàn.",
+        },
+        {
+          label: "⭐ Quy Trình 3B Đánh Giá 1–3 Sao",
+          detail:
+            "Bước 1: Nhắn riêng hỏi thăm & giải quyết gốc rễ vấn đề trong Chat sàn -> Bước 2: Phản hồi công khai lịch sự dưới đánh giá -> Bước 3: Ghi chú nguyên nhân để Kho/Sản phẩm khắc phục.",
+        },
+        {
+          label: "🛡️ Tường Lửa Vùng B",
+          detail:
+            "Không gửi SĐT, Zalo, Facebook, link ngoài, mã QR chuyển khoản riêng hay nhắc tên sàn đối thủ trong mọi tin nhắn.",
+        },
+      ],
+      lockedLegalFirewallSummary: GENERAL_FIREWALL_SUMMARY,
+      warehouseBotMention,
+      reportBotMention,
+      zaloAlertBotMention: "@Trợ Lý Báo Cáo & Cảnh Báo Zalo",
+    };
   }
 
   if (industry === "tpbvsk") {
@@ -491,7 +538,11 @@ export function scanCskhMessageGuardrails(
           )
       : raw;
   const industryRules =
-    ctx.industry === "tpbvsk" ? TPBVSK_BANNED_RULES : COSMETICS_BANNED_RULES;
+    ctx.industry === "tpbvsk"
+      ? TPBVSK_BANNED_RULES
+      : ctx.industry === "cosmetics"
+        ? COSMETICS_BANNED_RULES
+        : [];
   for (const rule of industryRules) {
     const m = rule.re.exec(textForIndustryRules);
     if (m) {
@@ -565,7 +616,7 @@ export function detectCustomerInquiryPriority(
     if (INQUIRY_TPBVSK_P1_RE.test(msg)) {
       return { priority: "P1", category: "sensitive_group_p1" };
     }
-  } else {
+  } else if (industry === "cosmetics") {
     if (INQUIRY_COSMETICS_P0_RE.test(msg)) {
       return { priority: "P0", category: "allergy_or_medical_p0" };
     }
@@ -588,190 +639,93 @@ export function createDefaultCskhStudioState(botMeta: {
   soul?: string;
 }): CskhStudioState {
   const ctx = detectCskhBotContext(botMeta);
+  const platformName = ctx.platform === "shopee" ? "Shopee" : "TikTok Shop";
+  const chatName = ctx.platform === "shopee" ? "Shopee Chat" : "khung chat TikTok Shop";
 
   if (ctx.industry === "tpbvsk") {
-    const platformName = ctx.platform === "shopee" ? "Shopee" : "TikTok Shop";
-    const chatName = ctx.platform === "shopee" ? "Shopee Chat" : "khung chat TikTok Shop";
     return {
       version: 1,
       sla: {
         workingHours: "08:30 – 21:30 (T2 – CN)",
         sweepTimes: "09:00 · 14:00 · 21:00",
         slaTargetPct: ctx.defaultSlaTargetPct,
-        currentChatResponsePct: ctx.platform === "shopee" ? 96 : 98,
-        shopRating: 4.9,
+        currentChatResponsePct: ctx.defaultSlaTargetPct,
+        shopRating: null,
         handoverNote:
           ctx.platform === "shopee"
-            ? "Ưu tiên trả lời tay các tin khách hỏi bệnh nền/mẹ bầu trong 12h để giữ chuẩn Shop Yêu Thích (tin tự động không tính SLA)."
-            : "Kiểm tra kỹ câu khuyến cáo TPBVSK khi tư vấn công dụng Vitamin C Eundan.",
+            ? "Ưu tiên trả lời tay các tin khách hỏi bệnh nền/mẹ bầu trong 12h để giữ chuẩn SLA (tin tự động không tính SLA)."
+            : "Kiểm tra kỹ câu khuyến cáo TPBVSK khi tư vấn công dụng sản phẩm.",
       },
-      tickets: [
-        {
-          id: "tkt-ed-1",
-          demo: true,
-          priority: "P0",
-          orderCode: ctx.platform === "shopee" ? "SP2612149012VN" : "TT58044112233",
-          customerName: "Nguyễn Minh Anh",
-          category: "allergy_or_medical_p0",
-          customerMessage:
-            "Shop ơi mình mới uống 2 viên lúc bụng đói bị cồn cào đau bụng với hơi buồn nôn thì có sao không?",
-          safeDraftReply: `Dạ Anh/Chị tạm ngưng sử dụng sản phẩm ngay giúp em và uống thêm nước ấm/ăn nhẹ nhé ạ; nếu cơn đau bụng hoặc buồn nôn vẫn kéo dài hay khó chịu nhiều, Anh/Chị đi kiểm tra tại cơ sở y tế gần nhất ngay giúp em ạ. Anh/Chị cho em xin mã đơn hàng ngay tại ${chatName} để nhân viên chuyên trách bên em hỗ trợ mình lập tức nhé ạ!`,
-          status: "open",
-          zaloAlerted: false,
-        },
-        {
-          id: "tkt-ed-2",
-          demo: true,
-          priority: "P1",
-          orderCode: ctx.platform === "shopee" ? "SP2612137721VN" : "TT58039887766",
-          customerName: "Trần Thanh Hương",
-          category: "sensitive_group_p1",
-          customerMessage: "Mình đang bầu 5 tháng và có tiền sử đau dạ dày nhẹ thì uống Vitamin C Eundan 1000mg được không shop?",
-          safeDraftReply: `Dạ với mẹ bầu và người có tiền sử dạ dày, để an toàn nhất Anh/Chị nên tham khảo ý kiến bác sĩ sản khoa đang theo dõi trước khi bổ sung hàm lượng 1000mg ạ. Em xin phép chuyển nhân viên chuyên môn kiểm tra kỹ thông tin nhãn công bố của Eundan và phản hồi chi tiết ngay tại ${chatName} cho mình nhé ạ!`,
-          status: "open",
-        },
-      ],
-      reviews: [
-        {
-          id: "rev-ed-1",
-          demo: true,
-          orderCode: ctx.platform === "shopee" ? "SP2612113309VN" : "TT57998123456",
-          skuName: "Hộp Vitamin C Eundan 1000mg Hàn Quốc (120 viên)",
-          stars: 2,
-          customerComment: "Giao hàng hơi chậm, vỏ hộp giấy bên ngoài bị móp nhẹ ở góc dù vỉ bạc bên trong còn nguyên.",
-          publicReplyDraft:
-            "Dạ gian hàng chính hãng Eundan chân thành cảm ơn Anh/Chị đã phản hồi và rất xin lỗi vì trải nghiệm hộp bị móp góc trong quá trình vận chuyển ạ. Bên em đã rà soát lại khâu bọc chống sốc 3 lớp cùng bộ phận Kho Vận và vừa nhắn hỗ trợ Anh/Chị trực tiếp trong hộp thư của sàn. Mong Anh/Chị kiểm tra tin nhắn để shop chăm sóc mình chu đáo nhất ạ!",
-          privateActionNote: "Đã nhắn riêng xin ảnh vỏ hộp + báo Kho Vận gia cố xốp nổ 3 lớp.",
-          status: "pending_3b",
-        },
-      ],
+      tickets: [],
+      reviews: [],
       quickReplies: [
         {
-          id: "qr-ed-1",
+          id: "qr-tpbvsk-1",
           title: "1. Chào mừng & Hỏi 2–3 ý sàng lọc TPBVSK",
-          scenario: "Khách mới vào hỏi chung về Vitamin Eundan",
+          scenario: "Khách mới vào hỏi tư vấn sản phẩm bổ sung",
           content:
-            "Dạ gian hàng chính hãng Eundan chào Anh/Chị ạ! Để em tư vấn đúng dòng phù hợp nhất, Anh/Chị cho em biết: (1) mình mua cho ai (khoảng độ tuổi nào) & nhu cầu bổ sung gì, (2) người dùng có đang mang bầu/cho con bú, có bệnh nền (dạ dày, sỏi thận...) hay đang dùng thuốc kê đơn không ạ?",
+            "Dạ gian hàng chính hãng chào Anh/Chị ạ! Để em tư vấn đúng sản phẩm phù hợp nhất, Anh/Chị cho em biết: (1) mình mua cho ai (khoảng độ tuổi nào) & nhu cầu bổ sung gì, (2) người dùng có đang mang bầu/cho con bú, có bệnh nền hay đang dùng thuốc kê đơn không ạ?",
         },
         {
-          id: "qr-ed-2",
+          id: "qr-tpbvsk-2",
           title: "2. Tư vấn công dụng chuẩn kèm Khuyến cáo TPBVSK",
           scenario: "Khách hỏi công dụng bổ sung hằng ngày",
-          content: `Dạ sản phẩm Eundan chính hãng hỗ trợ bổ sung Vitamin cho cơ thể, hỗ trợ tăng cường sức đề kháng hằng ngày theo đúng liều lượng khuyến nghị trên tem phụ Tiếng Việt ạ. (Lưu ý: ${MANDATORY_TPBVSK_DISCLAIMER})`,
+          content: `Dạ sản phẩm chính hãng hỗ trợ bổ sung vi chất cho cơ thể hằng ngày theo đúng liều lượng khuyến nghị trên tem phụ Tiếng Việt ạ. (Lưu ý: ${MANDATORY_TPBVSK_DISCLAIMER})`,
         },
         {
-          id: "qr-ed-3",
+          id: "qr-tpbvsk-3",
           title: "3. Từ chối khéo khi khách xin Zalo / SĐT (Giữ Vùng B)",
           scenario: "Khách đòi kết bạn ngoài sàn",
           content: `Dạ để bảo mật thông tin và đảm bảo đầy đủ quyền lợi đơn hàng theo quy định ${platformName}, Anh/Chị cứ nhắn và gửi hình ảnh trực tiếp ngay tại ${chatName} này giúp em nhé, nhân viên bên em trực hỗ trợ mình ngay lập tức ạ!`,
-        },
-        {
-          id: "qr-ed-4",
-          title: "4. Hướng dẫn khi khách quên uống 1 liều",
-          scenario: "Khách hỏi quên uống hôm qua có cần uống bù 2 lần không",
-          content:
-            "Dạ nếu mình lỡ quên 1 lần uống thì cứ bỏ qua lần đó và uống lại bình thường vào cữ kế tiếp theo đúng liều trên nhãn, tuyệt đối không uống gấp đôi để bù liều Anh/Chị nhé ạ!",
-        },
-        {
-          id: "qr-ed-5",
-          title: "5. Xử lý khẩn P0 khi khách báo khó chịu / đau bụng",
-          scenario: "Phản ứng bất lợi sau khi dùng",
-          content: `Dạ Anh/Chị ngưng sử dụng sản phẩm ngay giúp em nhé ạ; nếu có biểu hiện khó chịu kéo dài hoặc sưng môi/khó thở/choáng, Anh/Chị đến cơ sở y tế gần nhất kiểm tra ngay giúp em ạ. Anh/Chị gửi giúp em mã đơn hàng ngay tại ${chatName} để quản lý bên em tiếp nhận hỗ trợ khẩn ngay lập tức ạ!`,
         },
       ],
     };
   }
 
-  const isRonas = ctx.brandKey === "ronas";
   return {
     version: 1,
     sla: {
       workingHours: "08:30 – 22:00 (T2 – CN)",
       sweepTimes: "09:00 · 14:00 · 21:00",
-      slaTargetPct: 95,
-      currentChatResponsePct: isRonas ? 96 : 97,
-      shopRating: isRonas ? 4.8 : 4.9,
-      handoverNote: isRonas
-        ? "Khách hỏi Tế bào gốc Ronas sau lăn kim/peel đang còn vết thương hở bắt buộc gắn P0 chuyển nhân viên chuyên môn, không tự chốt đơn."
-        : "Giữ tốc độ dọn chat dưới 15 phút khung giờ trưa & tối; nhắc khách da nhạy cảm test thử vùng quai hàm.",
+      slaTargetPct: ctx.defaultSlaTargetPct,
+      currentChatResponsePct: ctx.defaultSlaTargetPct,
+      shopRating: null,
+      handoverNote:
+        "Giữ tốc độ phản hồi chat nhanh trong khung giờ cao điểm; mọi trao đổi và bằng chứng mở hộp giữ 100% trong khung chat sàn.",
     },
-    tickets: [
-      {
-        id: "tkt-cos-1",
-        demo: true,
-        priority: "P0",
-        orderCode: isRonas ? "TT58029911002" : "TT58011229944",
-        customerName: isRonas ? "Lê Ngọc Thảo" : "Phạm Thu Hà",
-        category: "allergy_or_medical_p0",
-        customerMessage: isRonas
-          ? "Shop ơi mình mới đi peel da ở spa về hôm qua đang hơi rát đỏ, giờ bôi ống tinh chất Ronas lên thấy châm chích nóng ran!"
-          : "Shop ơi mình thoa kem hôm qua nay vùng hai bên má hơi ửng đỏ với ngứa râm ran thì làm sao shop?",
-        safeDraftReply: `Dạ Anh/Chị tạm ngưng sử dụng sản phẩm ngay và rửa mặt nhẹ nhàng bằng nước sạch mát giúp em nhé ạ (tạm thời chưa thoa đè thêm sản phẩm hoạt chất khác). Anh/Chị chụp giúp em tình trạng vùng da hiện tại kèm mã đơn hàng gửi trực tiếp ngay tại khung chat TikTok Shop này để chuyên viên ${ctx.brandDisplayName} vào hỗ trợ khẩn cho mình ngay lập tức ạ!`,
-        status: "open",
-        zaloAlerted: false,
-      },
-      {
-        id: "tkt-cos-2",
-        demo: true,
-        priority: "P1",
-        orderCode: isRonas ? "TT58021004512" : "TT58009871234",
-        customerName: "Vũ Bảo Ngọc",
-        category: "packaging_damage_p1",
-        customerMessage: isRonas
-          ? "Mình mới nhận hộp 10 ống Ronas mà mở ra có 1 ống thủy tinh bị nứt rỉ tinh chất ra khay rồi shop kiểm tra giúp mình."
-          : "Đơn mình vừa nhận vòi pump chai serum bị lỏng rỉ một ít ra túi zip, shop đổi giúp mình nhé.",
-        safeDraftReply: `Dạ ${ctx.brandDisplayName} rất xin lỗi Anh/Chị vì sự cố va đập trong quá trình vận chuyển ạ! Anh/Chị gửi giúp em ảnh/video mở kiện hàng ngay tại khung chat TikTok Shop này nhé, em đã chuyển bộ phận Kho Vận đối chiếu video đóng gói để hỗ trợ đổi/xử lý quyền lợi nhanh nhất trên sàn cho mình ạ!`,
-        status: "open",
-      },
-    ],
-    reviews: [
-      {
-        id: "rev-cos-1",
-        demo: true,
-        orderCode: isRonas ? "TT57988001122" : "TT57977112233",
-        skuName: isRonas
-          ? "Mặt Nạ Cấp Ẩm Phục Hồi Ronas Stem Cell"
-          : "Kem Chống Nắng Phổ Rộng Kangnam 50ml",
-        stars: 2,
-        customerComment: "Mới dùng thử 2 ngày thấy chưa thấm nhanh như kỳ vọng, giao hàng mất 4 hôm mới tới.",
-        publicReplyDraft: `Dạ gian hàng chính hãng ${ctx.brandDisplayName} cảm ơn Anh/Chị đã dành thời gian chia sẻ trải nghiệm và xin lỗi vì đơn vận chuyển chậm hơn dự kiến ạ. Chuyên viên bên em đã nhắn hướng dẫn lượng thoa & cách vỗ ráo thoáng phù hợp từng nền da trong hộp thư TikTok Shop Chat. Mong Anh/Chị kiểm tra tin nhắn để shop đồng hành hỗ trợ mình tốt nhất nhé ạ!`,
-        privateActionNote: "Nhắn riêng hướng dẫn cách thoa mỏng từng lớp + báo Kho Vận theo dõi tuyến ĐVVC chậm.",
-        status: "pending_3b",
-      },
-    ],
+    tickets: [],
+    reviews: [],
     quickReplies: [
       {
-        id: "qr-cos-1",
-        title: "1. Chào mừng & Hỏi 3 ý phân loại tình trạng da",
-        scenario: "Khách mới nhắn hỏi tư vấn sản phẩm chăm sóc da",
-        content: `Dạ gian hàng chính hãng ${ctx.brandDisplayName} chào Anh/Chị ạ! Để em gợi ý sản phẩm và routine sát nhất, Anh/Chị chia sẻ giúp em: (1) da mình thiên dầu, khô, hỗn hợp hay nhạy cảm, (2) vấn đề ưu tiên số 1 muốn cải thiện, và (3) mình có đang mang bầu/cho con bú hay dùng treatment mạnh không ạ?`,
-      },
-      {
-        id: "qr-cos-2",
-        title: "2. Tư vấn Routine Sáng – Tối dịu nhẹ sạch luật Mỹ phẩm",
-        scenario: "Hướng dẫn thứ tự dùng sản phẩm không dính claim y tế",
+        id: "qr-gen-1",
+        title: "1. Chào mừng & Tư vấn chọn mẫu / phân loại / kích cỡ",
+        scenario: "Khách mới nhắn hỏi thông tin sản phẩm",
         content:
-          "Dạ mình dùng theo thứ tự lỏng trước – đặc sau giúp em nhé ạ: Buổi sáng Làm sạch -> Toner -> Serum -> Kem dưỡng -> Kem chống nắng; Buổi tối Tẩy trang -> Sữa rửa mặt -> Toner -> Serum -> Kem khóa ẩm. Với nền da nhạy cảm, mình test thử một lượng nhỏ ở vùng quai hàm trước để da làm quen êm ái nhất ạ!",
+          "Dạ gian hàng chính hãng chào Anh/Chị ạ! Để em tư vấn đúng mẫu và phân loại/size vừa vặn nhất, Anh/Chị cho em xin thông tin nhu cầu sử dụng hoặc số đo/màu sắc mình đang ưng ý nhé ạ!",
       },
       {
-        id: "qr-cos-3",
-        title: "3. Từ chối khéo khi khách xin Zalo / Hotline (Giữ Vùng B)",
-        scenario: "Khách rủ gửi ảnh da qua Zalo hoặc xin SĐT",
-        content:
-          "Dạ để bảo mật và tuân thủ quy định bảo vệ người mua của TikTok Shop, Anh/Chị bấm biểu tượng hình ảnh gửi ảnh tình trạng da trực tiếp ngay tại khung chat này giúp em nhé, chuyên viên bên em xem và tư vấn ngay ạ!",
+        id: "qr-gen-2",
+        title: "2. Hướng dẫn áp Voucher & Đặt đơn trên giỏ hàng",
+        scenario: "Khách hỏi ưu đãi hoặc phí vận chuyển",
+        content: `Dạ hiện gian hàng đang mở sẵn mã giảm giá và ưu đãi vận chuyển ngay trên giỏ hàng ${platformName}, Anh/Chị bấm lưu mã trước khi thanh toán để được mức giá tốt nhất nhé ạ!`,
       },
       {
-        id: "qr-cos-4",
-        title: "4. Từ chối STK / QR / Mua trực tiếp ngoài sàn",
-        scenario: "Khách hỏi chuyển khoản riêng hoặc mua ngoài giảm giá",
-        content: `Dạ để được đảm bảo 100% quyền lợi bảo hành đổi trả chính hãng và áp các mã ưu đãi vận chuyển tốt nhất, Anh/Chị đặt đơn trực tiếp ngay trên giỏ hàng chính thức của ${ctx.brandDisplayName} tại TikTok Shop giúp em nhé ạ!`,
+        id: "qr-gen-3",
+        title: "3. Từ chối khéo khi khách xin Zalo / SĐT (Giữ Vùng B)",
+        scenario: "Khách rủ nhắn tin hoặc gọi điện ngoài sàn",
+        content: `Dạ để bảo mật thông tin và đảm bảo quyền lợi người mua theo quy định của ${platformName}, Anh/Chị bấm biểu tượng hình ảnh/video gửi trực tiếp ngay tại ${chatName} này giúp em nhé, nhân viên bên em kiểm tra và hỗ trợ mình ngay ạ!`,
       },
       {
-        id: "qr-cos-5",
-        title: "5. Xử lý khẩn P0 khi khách báo đỏ rát / kích ứng da",
-        scenario: "Dừng bán hàng, trấn an không kê thuốc, xin mã đơn",
-        content:
-          "Dạ Anh/Chị tạm ngưng thoa sản phẩm ngay và làm dịu nhẹ bằng nước sạch mát giúp em nhé ạ. Anh/Chị gửi giúp em ảnh vùng da hiện tại kèm mã đơn hàng ngay trong khung chat này để quản lý chuyên môn bên em tiếp nhận hỗ trợ khẩn ngay lập tức cho mình ạ!",
+        id: "qr-gen-4",
+        title: "4. Từ chối chuyển khoản riêng / giao dịch ngoài sàn",
+        scenario: "Khách hỏi mua riêng hoặc chuyển khoản trực tiếp",
+        content: `Dạ để được đảm bảo 100% quyền lợi đổi trả trên hệ thống và áp đầy đủ ưu đãi vận chuyển, Anh/Chị đặt đơn trực tiếp trên giỏ hàng chính thức của shop tại ${platformName} giúp em nhé ạ!`,
+      },
+      {
+        id: "qr-gen-5",
+        title: "5. Tiếp nhận hỗ trợ đổi trả / thiếu hàng / lỗi vận chuyển",
+        scenario: "Khách phản ánh vấn đề sau khi nhận kiện hàng",
+        content: `Dạ shop rất xin lỗi Anh/Chị vì sự cố phát sinh ạ! Anh/Chị gửi giúp em mã đơn hàng kèm ảnh/video mở kiện hàng ngay tại ${chatName} này nhé, em xin phép chuyển bộ phận Kho đối chiếu camera đóng gói để hỗ trợ quyền lợi nhanh nhất cho mình ạ!`,
       },
     ],
   };

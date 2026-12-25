@@ -39,24 +39,32 @@ describe("price-monitor-engine", () => {
     expect(classifyViolationSeverity(4.9)).toBe("low");
   });
 
-  it("matches whitelisted shops case-insensitively and respects platform scope", () => {
+  it("starts with empty whitelist/SKUs and matches whitelisted shops case-insensitively with platform scope", () => {
     const state = createDefaultPriceMonitorState();
-    expect(isShopWhitelisted("Korea Eundan Official", state.whitelist, "shopee")).toBe(true);
-    expect(isShopWhitelisted("  ronas official ", state.whitelist, "tiktok")).toBe(true);
-    expect(isShopWhitelisted("Shop Phá Giá Tự Do", state.whitelist, "shopee")).toBe(false);
+    expect(state.skus).toEqual([]);
+    expect(state.whitelist).toEqual([]);
+    expect(state.violations).toEqual([]);
 
     const scoped = [
-      ...state.whitelist,
+      {
+        id: "wl-official",
+        shopName: "Gian Hàng Chính Hãng",
+        brand: "Chính hãng",
+        platform: "all" as const,
+        role: "official" as const,
+      },
       {
         id: "wl-dealer",
         shopName: "Đại Lý Minh Anh",
-        brand: "Kangnam" as const,
+        brand: "Chính hãng",
         platform: "shopee" as const,
         role: "dealer" as const,
       },
     ];
+    expect(isShopWhitelisted("  gian hàng chính hãng ", scoped, "tiktok")).toBe(true);
     expect(isShopWhitelisted("Đại Lý Minh Anh", scoped, "shopee")).toBe(true);
     expect(isShopWhitelisted("Đại Lý Minh Anh", scoped, "tiktok")).toBe(false);
+    expect(isShopWhitelisted("Shop Phá Giá Tự Do", scoped, "shopee")).toBe(false);
   });
 
   it("round-trips studio state cleanly through memory markdown", () => {
@@ -64,10 +72,10 @@ describe("price-monitor-engine", () => {
     initial.config.lastScanAt = "2026-12-22 16:30";
     initial.skus.push({
       id: "sku-real-1",
-      brand: "Kangnam",
-      name: "Kem Chống Nắng Kangnam 50ml",
-      skuCode: "KN-KCN50",
-      keywords: "kem chong nang kangnam 50ml",
+      brand: "Thời trang thiết kế",
+      name: "Đầm Dự Tiệc Lụa Cao Cấp",
+      skuCode: "DAM-LUA-01",
+      keywords: "dam du tiec lua cao cap",
       floorPrice: 350000,
       tolerancePct: 2,
       active: true,
@@ -81,6 +89,6 @@ describe("price-monitor-engine", () => {
     expect(parsed).not.toBeNull();
     expect(parsed?.config.lastScanAt).toBe("2026-12-22 16:30");
     expect(parsed?.skus.some((s) => s.id === "sku-real-1")).toBe(true);
-    expect(parsed?.whitelist.length).toBe(initial.whitelist.length);
+    expect(parsed?.whitelist.length).toBe(0);
   });
 });

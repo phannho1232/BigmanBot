@@ -79,7 +79,17 @@ export function ReadyBotGallery({ search, onDialog, onAdded }: {
       setBusyRemoteId(null);
     }
   };
-  const NEW_BUILTIN_IDS = new Set(["editor", "checker", "ecommerce-pricing"]);
+  const NEW_BUILTIN_IDS = new Set([
+    "editor",
+    "checker",
+    "ecommerce-pricing",
+    "ecommerce-warehouse",
+    "ecommerce-cskh",
+    "ecommerce-koc",
+    "ecommerce-ads",
+    "ecommerce-report",
+    "ecommerce-price-monitor",
+  ]);
   const builtinIds = new Set(READY_BOTS.map((b) => b.id));
   const remoteBotIds = new Set(botEntries.map((b) => b.id));
   const hasSeededBuiltins = botEntries.filter((b) => builtinIds.has(b.id)).length >= 10;

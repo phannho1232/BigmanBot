@@ -314,13 +314,11 @@ export function ReportProWorkspace({
             return;
           }
         }
-        const initial = readLocalReportStudioState(bot.id, botMeta);
-        await putServerMemory(bot.id, bot.name, botMeta, initial);
       } catch {
         if (notify) flashToast("Đang dùng dữ liệu báo cáo lưu cục bộ trên trình duyệt.");
       }
     },
-    [bot.id, bot.name, botMeta, flashToast, putServerMemory],
+    [bot.id, botMeta, flashToast],
   );
 
   useEffect(() => {

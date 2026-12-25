@@ -11,43 +11,89 @@ import {
 } from "./warehouse-engine";
 
 describe("warehouse-engine", () => {
-  it("applies distinct FEFO red-stop thresholds (< 3m Cosmetics vs < 4m TPBVSK) and peer warehouse wiring", () => {
-    const kn = detectWarehouseBotContext({ name: "Kho Vận · TikTok Kangnam" });
-    expect(kn.platform).toBe("tiktok");
-    expect(kn.industry).toBe("cosmetics");
-    expect(kn.redStopMonths).toBe(3);
-    expect(kn.cskhBotMention).toBe("@CSKH · TikTok Kangnam");
-    expect(kn.peerWarehouseBotMention).toBeNull();
+  it("defaults to general multi-industry mode so undated SKUs stay sellable, while preserving cosmetics/TPBVSK FEFO rules", () => {
+    const generalShopee = detectWarehouseBotContext({
+      name: "Bộ Phận Kho Vận Shopee",
+      title: "Quản Lý Tồn Kho Thời Trang & Đơn Hàng Shopee",
+    });
+    expect(generalShopee.platform).toBe("shopee");
+    expect(generalShopee.industry).toBe("general");
+    expect(generalShopee.cskhBotMention).toBe("Bộ phận CSKH Shopee");
 
-    const ttEd = detectWarehouseBotContext({ name: "Kho Vận · TikTok Eundan" });
-    expect(ttEd.industry).toBe("tpbvsk");
-    expect(ttEd.redStopMonths).toBe(4);
-    expect(ttEd.peerWarehouseBotMention).toBe("@Kho Vận · Shopee Eundan");
+    const undatedLot = {
+      id: "garment-1",
+      skuCode: "VAY-A35-L",
+      skuName: "Đầm hai dây phối ren Size L",
+      spec: "Hồng Pastel · Size L",
+      batchNo: "TTS-SYNC",
+      expiryDate: "",
+      posStock: 25,
+      channelStock: 25,
+      reservedOrders: 2,
+      dailySalesAvg: 3,
+      leadTimeDays: 5,
+      note: "",
+    };
+    const generalEval = evaluateFefoLot(undatedLot.expiryDate, generalShopee);
+    expect(generalEval.tier).toBe("green");
+    expect(generalEval.canSell).toBe(true);
+    expect(computeLotInventoryMetrics(undatedLot, generalEval).sellableStock).toBe(23);
 
-    const spEd = detectWarehouseBotContext({ name: "Kho Vận · Shopee Eundan" });
-    expect(spEd.platform).toBe("shopee");
-    expect(spEd.industry).toBe("tpbvsk");
-    expect(spEd.redStopMonths).toBe(4);
-    expect(spEd.peerWarehouseBotMention).toBe("@Kho Vận · TikTok Eundan");
+    const fashionReturn = enforceReturnQuarantine(
+      {
+        id: "ret-1",
+        orderCode: "SP991",
+        returnTracking: "SPX991",
+        skuAndBatch: "Đầm hai dây Size L",
+        reason: "broken_seal",
+        sealIntact: false,
+        decision: "restock_pending_qc",
+        unboxVideoRef: "VID-01",
+        claimDeadlineNote: "24h",
+      },
+      "general",
+    );
+    expect(fashionReturn.decision).toBe("restock_pending_qc");
+
+    const cosmeticsCtx = detectWarehouseBotContext({
+      name: "Kho Vận · TikTok Mỹ Phẩm",
+      soul: "Kiểm soát lô mỹ phẩm skincare",
+    });
+    expect(cosmeticsCtx.platform).toBe("tiktok");
+    expect(cosmeticsCtx.industry).toBe("cosmetics");
+    expect(cosmeticsCtx.redStopMonths).toBe(3);
+    expect(evaluateFefoLot("", cosmeticsCtx).canSell).toBe(false);
+
+    const tpbvskCtx = detectWarehouseBotContext({
+      name: "Kho Vận · Shopee TPBVSK",
+      soul: "Quản lý kho TPBVSK đồng bộ POS chung 2 sàn",
+    });
+    expect(tpbvskCtx.platform).toBe("shopee");
+    expect(tpbvskCtx.industry).toBe("tpbvsk");
+    expect(tpbvskCtx.redStopMonths).toBe(4);
+    expect(tpbvskCtx.peerWarehouseBotMention).toBe("Bộ phận Kho Vận TikTok");
 
     const baseNow = Date.UTC(2026, 11, 12);
     const expIn3HalfMonths = "2027-03-28";
-    expect(evaluateFefoLot(expIn3HalfMonths, kn, baseNow).tier).toBe("orange");
-    expect(evaluateFefoLot(expIn3HalfMonths, ttEd, baseNow).tier).toBe("red");
-    expect(evaluateFefoLot(expIn3HalfMonths, ttEd, baseNow).canSell).toBe(false);
+    expect(evaluateFefoLot(expIn3HalfMonths, cosmeticsCtx, baseNow).tier).toBe("orange");
+    expect(evaluateFefoLot(expIn3HalfMonths, tpbvskCtx, baseNow).tier).toBe("red");
+    expect(evaluateFefoLot(expIn3HalfMonths, tpbvskCtx, baseNow).canSell).toBe(false);
   });
 
-  it("picks earliest valid FEFO batch, computes DOI/ROP, and hard-locks unsafe returns to quarantine", () => {
-    const meta = { name: "Kho Vận · Shopee Eundan" };
+  it("starts with empty clean state, picks earliest valid FEFO batch, and hard-locks unsafe health returns to quarantine", () => {
+    const meta = { name: "Kho Vận · Shopee TPBVSK", soul: "Kho vận TPBVSK" };
     const ctx = detectWarehouseBotContext(meta);
     const baseNow = Date.UTC(2026, 11, 12);
-    const state = createDefaultWarehouseStudioState(meta, baseNow);
+    const state = createDefaultWarehouseStudioState(meta);
+    expect(state.lots).toEqual([]);
+    expect(state.orders).toEqual([]);
+    expect(state.returns).toEqual([]);
 
     state.lots = [
       {
         id: "l-expired",
-        skuCode: "ED-01",
-        skuName: "Vitamin C Eundan",
+        skuCode: "VIT-01",
+        skuName: "Viên uống Vitamin C 1000mg",
         spec: "Hộp 120v",
         batchNo: "LOT-RED",
         expiryDate: "2027-02-01",
@@ -60,8 +106,8 @@ describe("warehouse-engine", () => {
       },
       {
         id: "l-later",
-        skuCode: "ED-01",
-        skuName: "Vitamin C Eundan",
+        skuCode: "VIT-01",
+        skuName: "Viên uống Vitamin C 1000mg",
         spec: "Hộp 120v",
         batchNo: "LOT-2028",
         expiryDate: "2028-06-01",
@@ -74,8 +120,8 @@ describe("warehouse-engine", () => {
       },
       {
         id: "l-first-valid",
-        skuCode: "ED-01",
-        skuName: "Vitamin C Eundan",
+        skuCode: "VIT-01",
+        skuName: "Viên uống Vitamin C 1000mg",
         spec: "Hộp 120v",
         batchNo: "LOT-2027-OK",
         expiryDate: "2027-08-01",
@@ -93,17 +139,20 @@ describe("warehouse-engine", () => {
     const redFefo = evaluateFefoLot(state.lots[0].expiryDate, ctx, baseNow);
     expect(computeLotInventoryMetrics(state.lots[0], redFefo).sellableStock).toBe(0);
 
-    const unsafeReturn = enforceReturnQuarantine({
-      id: "r1",
-      orderCode: "SP123",
-      returnTracking: "SPX123",
-      skuAndBatch: "Vitamin C · LOT-2027-OK",
-      reason: "allergy_p0",
-      sealIntact: true,
-      decision: "restock_pending_qc",
-      unboxVideoRef: "VID1",
-      claimDeadlineNote: "24h",
-    });
+    const unsafeReturn = enforceReturnQuarantine(
+      {
+        id: "r1",
+        orderCode: "SP123",
+        returnTracking: "SPX123",
+        skuAndBatch: "Vitamin C · LOT-2027-OK",
+        reason: "allergy_p0",
+        sealIntact: true,
+        decision: "restock_pending_qc",
+        unboxVideoRef: "VID1",
+        claimDeadlineNote: "24h",
+      },
+      ctx.industry,
+    );
     expect(unsafeReturn.decision).toBe("quarantine_locked");
 
     state.returns = [{ ...unsafeReturn, decision: "restock_pending_qc" }];

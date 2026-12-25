@@ -4,137 +4,77 @@ import { instantBotToolView } from "./bot-tool-views";
 import { readyBot } from "./ready-bots";
 
 describe("bot tool view registry", () => {
-  it("matches Pricing Pro bots synchronously and leaves general bots in chat mode", () => {
-    const pricing = readyBot("ecommerce-pricing")!;
+  it("matches all 7 E-Commerce Studio ReadyBots strictly by bundled skill and never hijacks bots by name alone", () => {
+    const expectedViews: ReadonlyArray<[string, string]> = [
+      ["ecommerce-pricing", "ecommerce-pricing"],
+      ["ecommerce-koc", "koc-booking"],
+      ["ecommerce-warehouse", "warehouse-management"],
+      ["ecommerce-report", "daily-report"],
+      ["ecommerce-cskh", "customer-care"],
+      ["ecommerce-ads", "ads-management"],
+      ["ecommerce-price-monitor", "price-monitoring"],
+    ];
+
+    for (const [readyId, viewId] of expectedViews) {
+      const preset = readyBot(readyId)!;
+      expect(preset, readyId).toBeDefined();
+      const view = instantBotToolView({
+        name: preset.name,
+        title: preset.title,
+        soul: preset.soul,
+      });
+      expect(view?.id, readyId).toBe(viewId);
+      expect(view?.defaultToTool).toBe(true);
+    }
+
     const assistant = readyBot("assistant")!;
     const manager = readyBot("tiktok-shop-manager")!;
-
-    const view = instantBotToolView({ soul: pricing.soul, title: pricing.title });
-    expect(view?.id).toBe("ecommerce-pricing");
-    expect(view?.defaultToTool).toBe(true);
-
     expect(instantBotToolView({ soul: assistant.soul, title: assistant.title })).toBeNull();
     expect(instantBotToolView({ soul: manager.soul, title: manager.title })).toBeNull();
 
-    const kocView = instantBotToolView({
-      name: "Book KOC · TikTok Kangnam",
-      title: "Booking KOC & Affiliate TikTok Shop Kangnam",
-      soul: "Chuyên viên Book KOC",
-    });
-    expect(kocView?.id).toBe("koc-booking");
-    expect(kocView?.defaultToTool).toBe(true);
-
-    const warehouseView = instantBotToolView({
-      name: "Kho Vận · Shopee Eundan",
-      title: "Đơn Hàng, FEFO & Chia Tồn Đệm Shopee Eundan",
-      soul: "Chuyên viên Kho Vận",
-    });
-    expect(warehouseView?.id).toBe("warehouse-management");
-    expect(warehouseView?.defaultToTool).toBe(true);
-
-    const reportTikTokView = instantBotToolView({
-      name: "Báo Cáo · TikTok Kangnam",
-      title: "Báo Cáo Chỉ Số Hàng Ngày TikTok Shop Kangnam",
-      soul: "Chuyên viên Báo Cáo",
-    });
-    expect(reportTikTokView?.id).toBe("daily-report");
-    expect(reportTikTokView?.defaultToTool).toBe(true);
-
-    const reportShopeeView = instantBotToolView({
-      name: "Báo Cáo · Shopee Eundan",
-      title: "Báo Cáo Chỉ Số Hàng Ngày Shopee Eundan",
-      soul: "Chuyên viên Báo Cáo Shopee",
-    });
-    expect(reportShopeeView?.id).toBe("daily-report");
-
-    const cskhTikTokView = instantBotToolView({
-      name: "CSKH · TikTok Kangnam",
-      title: "CSKH & Tư Vấn Mỹ Phẩm TikTok Shop Kangnam",
-      soul: "Chuyên viên CSKH",
-    });
-    expect(cskhTikTokView?.id).toBe("customer-care");
-    expect(cskhTikTokView?.defaultToTool).toBe(true);
-
-    const cskhShopeeView = instantBotToolView({
-      name: "CSKH · Shopee Eundan",
-      title: "CSKH & Tư Vấn TPBVSK Shopee Eundan",
-      soul: "Chuyên viên CSKH Shopee",
-    });
-    expect(cskhShopeeView?.id).toBe("customer-care");
-
-    for (const adsBot of [
+    for (const plainNamedBot of [
       {
-        name: "Quản Lý Quảng Cáo · TikTok Kangnam",
-        title: "Quản Lý Ads & Đăng Video Gắn Giỏ TikTok Kangnam",
+        name: "Bộ Phận Kho Vận Shopee",
+        title: "Quản Lý Tồn Kho & Đơn Hàng Thời Trang",
+        soul: "Bạn là nhân viên kho vận hỗ trợ đối soát đơn hàng.",
       },
       {
-        name: "Quản Lý Quảng Cáo · TikTok Ronas",
-        title: "Quản Lý Ads & Đăng Video Gắn Giỏ TikTok Ronas",
+        name: "Bộ Phận CSKH",
+        title: "Trưởng Phòng Kho Vận & Trải Nghiệm Khách Hàng",
+        soul: "Bạn hỗ trợ trả lời tin nhắn khách hàng.",
       },
       {
-        name: "Quản Lý Quảng Cáo · TikTok Eundan",
-        title: "Quản Lý Ads & Đăng Video Gắn Giỏ TikTok Eundan",
+        name: "Book KOC",
+        title: "Booking KOC & Affiliate TikTok Shop",
+        soul: "Chuyên viên liên hệ Creator tự do.",
       },
       {
-        name: "Quản Lý Quảng Cáo · Shopee Eundan",
-        title: "Quản Lý Shopee Ads, Từ Khóa & Khám Phá Shopee Eundan",
-      },
-    ]) {
-      const adsView = instantBotToolView({ ...adsBot, soul: "Chuyên viên Quản Lý Quảng Cáo" });
-      expect(adsView?.id).toBe("ads-management");
-      expect(adsView?.defaultToTool).toBe(true);
-    }
-
-    for (const excludedBot of [
-      {
-        name: "Khuyến Mãi & Chiến Dịch Sàn",
-        title: "Cài Đặt Voucher, Flash Sale & Chiến Dịch Mega Sale 4 Gian Hàng",
-        soul: "Phối hợp Quản Lý Quảng Cáo",
+        name: "Quản Lý Quảng Cáo",
+        title: "Tối ưu ngân sách Ads hàng ngày",
+        soul: "Chuyên viên theo dõi quảng cáo.",
       },
       {
-        name: "Sản Xuất Video AI",
-        title: "Sản Xuất Video Bán Hàng 9:16 Sạch Watermark",
-        soul: "Gửi video cho Quản Lý Quảng Cáo",
+        name: "Báo Cáo Doanh Thu",
+        title: "Báo Cáo Chỉ Số Hàng Ngày",
+        soul: "Tổng hợp số liệu cuối ngày.",
       },
       {
-        name: "Xào Video",
-        title: "Xào Đổi Hook 3s & Biến Thể Video Bán Hàng",
-        soul: "Phối hợp Quản Lý Quảng Cáo",
+        name: "Giám Sát Phá Giá",
+        title: "Theo dõi giá bán trên sàn",
+        soul: "Chuyên viên kiểm tra giá thị trường.",
       },
-    ]) {
-      expect(instantBotToolView(excludedBot)).toBeNull();
-    }
-
-    expect(
-      instantBotToolView({
-        name: "Đăng Bài & Kiểm Soát Fanpage",
-        title: "Đăng Bài / Reels, Ẩn Comment SĐT Chống Cướp Khách & Kiểm Soát 3 Fanpage",
-        soul: "Phối hợp CSKH Fanpage",
-      }),
-    ).toBeNull();
-
-    expect(
-      instantBotToolView({
+      {
         name: "Trợ Lý Báo Cáo & Cảnh Báo Zalo",
         title: "Gửi Báo Cáo Tối & Cảnh Báo Khẩn Về Zalo",
-        soul: "Tổng hợp từ Báo Cáo · TikTok Kangnam để bắn tin Zalo",
-      }),
-    ).toBeNull();
-
-    expect(
-      instantBotToolView({
+        soul: "Tổng hợp báo cáo từ các bộ phận để gửi tin nhắn Zalo.",
+      },
+      {
         name: "Tổng Vận Hành",
         title: "Điều phối trung tâm",
-        soul: "Quản lý Kho Vận · TikTok Kangnam, Book KOC · TikTok Kangnam và Báo Cáo · TikTok Kangnam",
-      }),
-    ).toBeNull();
-
-    const priceMonitorView = instantBotToolView({
-      name: "Giám Sát Phá Giá Sàn TMĐT",
-      title: "Quét Phá Giá Shopee / TikTok Shop / Lazada & Lập Bằng Chứng",
-      soul: "Chuyên viên Giám Sát Phá Giá",
-    });
-    expect(priceMonitorView?.id).toBe("price-monitoring");
-    expect(priceMonitorView?.defaultToTool).toBe(true);
+        soul: "Điều phối Kho Vận, CSKH, Book KOC, Quảng Cáo và Báo Cáo.",
+      },
+    ]) {
+      expect(instantBotToolView(plainNamedBot), plainNamedBot.name).toBeNull();
+    }
   });
 });

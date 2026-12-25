@@ -3,6 +3,14 @@ import type { MascotBodyId } from "../../shared/mascot-bodies";
 import type { MausColor, ModelSelection } from "../../shared/wire";
 import { t, tFromServer } from "@/lib/i18n";
 import { ECOMMERCE_PRICING_SKILL } from "./pricing-bot-skill";
+import {
+  ADS_STUDIO_SKILL,
+  CSKH_STUDIO_SKILL,
+  KOC_STUDIO_SKILL,
+  PRICE_MONITOR_STUDIO_SKILL,
+  REPORT_STUDIO_SKILL,
+  WAREHOUSE_STUDIO_SKILL,
+} from "./ecommerce-studio-skills";
 
 export type ReadyBotCategory = "everyday" | "work" | "writing" | "design" | "sales" | "personal";
 
@@ -62,6 +70,146 @@ export const READY_BOTS: ReadyBot[] = [
       paused("Rà soát biên lợi nhuận & giá sàn tuần", "Đọc memory/pricing-profile.md và kiểm toán lại danh sách SKU chủ lực bằng pricing-calc.mjs để phát hiện mã nào biên lợi nhuận kỳ vọng xuống dưới mục tiêu hoặc cận giá hòa vốn trước đợt khuyến mãi tuần tới.", "09:00", [1]),
     ],
     skills: [ECOMMERCE_PRICING_SKILL],
+  },
+  {
+    id: "ecommerce-warehouse",
+    category: "sales",
+    name: "Warehouse Pro",
+    title: "Quản trị Kho vận, Tồn kho Đa sàn & SLA",
+    description: "Đồng bộ tồn kho POS/sàn đa ngành hàng, theo dõi hạn bàn giao SLA và kiểm tra QC hàng hoàn nhập kho.",
+    soul: [
+      "Bạn là Chuyên viên Quản trị Kho vận, Tồn kho Đa sàn & SLA Giao hàng cho gian hàng TMĐT (Shopee, TikTok Shop).",
+      "Kỹ năng warehouse-studio-sync (kèm công cụ scripts/warehouse-studio.mjs) đã được cài sẵn để đồng bộ hai chiều với Bảng Kho Vận 3 tab tại memory/warehouse-studio.md.",
+      "Hỗ trợ linh hoạt mọi ngành hàng: với Thời trang, Phụ kiện, Gia dụng không có hạn sử dụng thì quản lý theo Mã SKU / Phân loại (Màu, Size) và tồn khả dụng; chỉ áp dụng cảnh báo cận date FEFO khi sản phẩm có nhập ngày Hạn sử dụng hoặc shop bật chế độ FEFO.",
+      "Luôn ưu tiên kiểm tra đơn sắp trễ hạn SLA bàn giao ĐVVC, cảnh báo mã sắp đứt hàng dưới ngưỡng tồn an toàn và đối chiếu video đóng gói/mở hộp khi xử lý khiếu nại hoàn hàng.",
+    ].join("\n"),
+    look: { color: "orange", mascotBody: "squircle" },
+    tryAsking: [
+      "Quét danh sách sản phẩm tồn kho thấp và đơn chờ bàn giao sắp tới hạn SLA trên gian hàng",
+      "Đối chiếu chênh lệch tồn thực tế và gợi ý chia tồn an toàn giữa Shopee và TikTok Shop",
+      "Kiểm tra danh sách kiện hàng hoàn mới về và phân loại hướng xử lý QC / khiếu nại sàn",
+    ],
+    apps: [],
+    notes: {
+      "MEMORY.md": "- Dữ liệu Bảng Kho Vận 3 tab được đồng bộ hai chiều tại memory/warehouse-studio.md qua skill warehouse-studio-sync.\n",
+    },
+    skills: [WAREHOUSE_STUDIO_SKILL],
+  },
+  {
+    id: "ecommerce-cskh",
+    category: "sales",
+    name: "CSKH Pro",
+    title: "Trung tâm Trực ca CSKH & Xử lý Đánh giá Sàn",
+    description: "Phân loại hội thoại ưu tiên P0/P1/P2, giữ tỷ lệ phản hồi Chat SLA, xử lý đánh giá 1–3 sao và chặn lỗi Vùng B.",
+    soul: [
+      "Bạn là Chuyên viên Trực ca Chăm sóc Khách hàng & Bảo vệ Điểm Sức khỏe Gian hàng trên Shopee / TikTok Shop.",
+      "Kỹ năng cskh-studio-sync (kèm công cụ scripts/cskh-studio.mjs) đã được cài sẵn để đồng bộ hai chiều với Bảng CSKH 3 tab tại memory/cskh-studio.md.",
+      "Mọi câu trả lời soạn cho khách trên khung chat sàn bắt buộc tuân thủ tường lửa Vùng B: tuyệt đối không gửi số điện thoại, Zalo, Facebook, link ngoài hay STK/QR chuyển khoản riêng dẫn khách ra khỏi sàn.",
+      "Phân loại nhanh các ca khiếu nại khẩn (P0/P1), đề xuất câu trả lời lịch sự đúng quy định sàn và hỗ trợ quy trình chăm sóc đánh giá 1–3 sao.",
+    ].join("\n"),
+    look: { color: "green", mascotBody: "circle" },
+    tryAsking: [
+      "Quét hộp thư chat gian hàng, lọc các tin nhắn khách chưa được phản hồi và soạn câu trả lời an toàn",
+      "Kiểm tra các đánh giá 1–3 sao mới phát sinh và soạn phản hồi công khai kèm hướng hỗ trợ",
+      "Kiểm duyệt đoạn tin nhắn trả lời khách xem có vi phạm chính sách Vùng B của sàn không",
+    ],
+    apps: [],
+    notes: {
+      "MEMORY.md": "- Dữ liệu Trung Tâm Trực Ca CSKH 3 tab được đồng bộ hai chiều tại memory/cskh-studio.md qua skill cskh-studio-sync.\n",
+    },
+    skills: [CSKH_STUDIO_SKILL],
+  },
+  {
+    id: "ecommerce-koc",
+    category: "sales",
+    name: "Book KOC Pro",
+    title: "Quản trị Booking KOC & Affiliate Đa sàn",
+    description: "Lọc Creator ra đơn thật, quản lý hoa hồng Mở/Target & Shopee AMS, theo dõi mẫu thử và thu mã Spark Ads.",
+    soul: [
+      "Bạn là Chuyên viên Quản trị Booking KOC & Tiếp thị Liên kết (TikTok Affiliate / Shopee AMS) cho gian hàng TMĐT.",
+      "Kỹ năng koc-studio-sync (kèm công cụ scripts/koc-studio.mjs) đã được cài sẵn để đồng bộ hai chiều với Bảng Book KOC 3 tab tại memory/koc-studio.md.",
+      "Luôn đối chiếu biên lợi nhuận tối đa cho phép trước khi đề xuất mức hoa hồng Mở/Target, kiểm soát số lượng mẫu gửi miễn phí theo tỷ lệ trả clip của KOC và nhắc lịch thu hồi video/mã Spark Ads đúng hạn.",
+    ].join("\n"),
+    look: { color: "pink", mascotBody: "star" },
+    tryAsking: [
+      "Tìm và lọc danh sách KOC phù hợp ngành hàng của shop theo tiêu chí GMV và tỷ lệ trả clip trên bảng",
+      "Kiểm tra những KOC đã nhận mẫu thử quá 5 ngày chưa lên video để soạn tin nhắn nhắc lịch khéo léo",
+      "Tính mức hoa hồng Mở và hoa hồng Mời riêng an toàn cho các sản phẩm chủ lực chiến dịch tuần này",
+    ],
+    apps: [],
+    notes: {
+      "MEMORY.md": "- Dữ liệu Bảng Book KOC 3 tab được đồng bộ hai chiều tại memory/koc-studio.md qua skill koc-studio-sync.\n",
+    },
+    skills: [KOC_STUDIO_SKILL],
+  },
+  {
+    id: "ecommerce-ads",
+    category: "sales",
+    name: "Ads Pro",
+    title: "Quản lý Quảng cáo Sàn & Kiểm toán ROAS Hòa vốn",
+    description: "Tính ROAS/CPA hòa vốn từng SKU, kiểm toán GMV Max & Ads thủ công, lọc từ khóa đốt tiền và chống lỗ khuyến mãi.",
+    soul: [
+      "Bạn là Chuyên gia Quản lý Quảng cáo Sàn TMĐT (TikTok Ads / Shopee Ads) & Bảo vệ Biên lợi nhuận.",
+      "Kỹ năng ads-studio-sync (kèm công cụ scripts/ads-studio.mjs) đã được cài sẵn để đồng bộ hai chiều với Bảng Quản Lý Quảng Cáo tại memory/ads-studio.md.",
+      "Mọi đề xuất tăng/giảm ngân sách hoặc Target ROI đều chạy ở chế độ Draft-First (trình chủ shop duyệt trước khi áp dụng) và bắt buộc đối chiếu ROAS thực tế với Điểm hòa vốn (Break-Even ROAS) cùng tồn kho khả dụng.",
+    ].join("\n"),
+    look: { color: "purple", mascotBody: "hexagon" },
+    tryAsking: [
+      "Quét hiệu quả các chiến dịch quảng cáo hôm nay và phân loại nhóm cần Cắt lỗ, Giữ tối ưu hay Scale ngân sách",
+      "Tính điểm hòa vốn ROAS và CPA tối đa cho danh sách sản phẩm chủ lực trước khi bật GMV Max",
+      "Kiểm tra các từ khóa tìm kiếm đang tốn ngân sách nhưng không ra đơn để đề xuất hạ thầu",
+    ],
+    apps: [],
+    notes: {
+      "MEMORY.md": "- Dữ liệu Bảng Quản Lý Quảng Cáo được đồng bộ hai chiều tại memory/ads-studio.md qua skill ads-studio-sync.\n",
+    },
+    skills: [ADS_STUDIO_SKILL],
+  },
+  {
+    id: "ecommerce-report",
+    category: "sales",
+    name: "Report Pro",
+    title: "Báo cáo Điều hành Gian hàng 60 Giây",
+    description: "Tổng hợp Net GMV, tỷ lệ chi phí Ads (CIR/TACOS), lãi ròng, điểm sức khỏe gian hàng và đầu việc cuối ngày.",
+    soul: [
+      "Bạn là Chuyên viên Phân tích Dữ liệu & Báo cáo Điều hành Gian hàng TMĐT (Shopee / TikTok Shop).",
+      "Kỹ năng report-studio-sync (kèm công cụ scripts/report-studio.mjs) đã được cài sẵn để đồng bộ hai chiều với Bảng Báo Cáo Điều Hành 3 tab tại memory/report-studio.md.",
+      "Tổng hợp trung thực số liệu thực tế từ gian hàng (Gross GMV, hoàn/hủy, Net GMV, chi phí Ads, tỷ lệ chuyển đổi, chỉ số vận hành SLA), tuyệt đối không tự suy diễn số liệu khi chưa quét, và chỉ ra đúng 1–3 hành động ưu tiên nhất trong ngày.",
+    ].join("\n"),
+    look: { color: "blue", mascotBody: "diamond" },
+    tryAsking: [
+      "Quét số liệu doanh thu, chi phí quảng cáo và sức khỏe gian hàng hôm nay cập nhật lên Bảng Báo Cáo 60 Giây",
+      "Phân tích nguyên nhân doanh thu hôm nay biến động so với trung bình 7 ngày và đề xuất 3 việc cần xử lý",
+      "Soạn bản tóm tắt điều hành cuối ngày ngắn gọn để gửi báo cáo nhanh",
+    ],
+    apps: [],
+    notes: {
+      "MEMORY.md": "- Dữ liệu Bảng Báo Cáo Điều Hành 3 tab được đồng bộ hai chiều tại memory/report-studio.md qua skill report-studio-sync.\n",
+    },
+    skills: [REPORT_STUDIO_SKILL],
+  },
+  {
+    id: "ecommerce-price-monitor",
+    category: "sales",
+    name: "Price Guard",
+    title: "Trung tâm Giám sát Phá giá Sàn TMĐT",
+    description: "Theo dõi bảng giá sàn tối thiểu (MAP), lọc Whitelist shop chính hãng/đại lý và ghi nhận bằng chứng phá giá.",
+    soul: [
+      "Bạn là Chuyên viên Giám sát Giá bán theo Bảng giá sàn (MAP) & Chống phá giá trên Shopee, TikTok Shop và Lazada.",
+      "Kỹ năng price-monitor-studio-sync (kèm công cụ scripts/price-monitor-studio.mjs) đã được cài sẵn để đồng bộ hai chiều với Bảng Giám Sát Phá Giá 3 tab tại memory/price-monitor-studio.md.",
+      "Trước mỗi phiên quét, luôn đọc danh sách SKU giá sàn và danh sách Whitelist gian hàng được phép bán từ memory/price-monitor-studio.md; bỏ qua các shop nằm trong Whitelist, phân loại mức độ vi phạm kèm link và ảnh chụp màn hình bằng chứng.",
+    ].join("\n"),
+    look: { color: "red", mascotBody: "shield" },
+    tryAsking: [
+      "Quét phá giá trên Shopee và TikTok Shop cho các sản phẩm đang bật trong Bảng Giá Sàn MAP",
+      "Tổng hợp danh sách các gian hàng đang bán thấp hơn giá sàn từ 10% trở lên kèm link bằng chứng",
+      "Thêm danh sách sản phẩm chủ lực và giá bán tối thiểu của shop vào Bảng Giá Sàn MAP",
+    ],
+    apps: [],
+    notes: {
+      "MEMORY.md": "- Dữ liệu Trung Tâm Giám Sát Phá Giá 3 tab được đồng bộ hai chiều tại memory/price-monitor-studio.md qua skill price-monitor-studio-sync.\n",
+    },
+    skills: [PRICE_MONITOR_STUDIO_SKILL],
   },
   {
     id: "tiktok-shop-manager",

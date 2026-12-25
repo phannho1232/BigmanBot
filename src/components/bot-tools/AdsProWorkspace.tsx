@@ -389,15 +389,11 @@ export function AdsProWorkspace({
             return;
           }
         }
-        const initial = readLocalAdsStudioState(bot.id, botMeta);
-        setStudio(initial);
-        void syncToServerMemory(initial, true);
-        if (notify) flashToast("Đã khởi tạo sổ quảng cáo từ danh mục SKU thật của gian hàng.");
       } catch {
         if (notify) flashToast("Đang dùng dữ liệu lưu cục bộ trên trình duyệt.");
       }
     },
-    [bot.id, botMeta, flashToast, syncToServerMemory],
+    [bot.id, botMeta, flashToast],
   );
 
   useEffect(() => {
@@ -996,7 +992,7 @@ export function AdsProWorkspace({
 
   const handleHarvestShopeeKeywords = () => {
     dispatchPromptWithFlush(
-      `[CHẾ ĐỘ DRAFT-FIRST — SHOPEE RETAIL MEDIA]\nHãy mở trình duyệt Kênh Người Bán Shopee → Quảng Cáo Shopee của gian hàng ${ctx.brandLabel}:\n1) Đọc báo cáo hiệu quả Từ khóa Tìm kiếm và 3 vị trí Quảng cáo Khám phá 7 ngày gần nhất.\n2) Phân loại từ khóa vào Bảng Quảng Cáo qua node .agents/skills/ads-studio-sync/scripts/ads-studio.mjs upsert-keyword theo 4 nhóm: 🛡️ Từ khóa Thương hiệu Korea Eundan (bảo vệ Top 1 đón sóng TikTok), 🟢 Từ khóa Vàng (>= 2 đơn, CIR tốt -> đề xuất tách Khớp Chính Xác +10..20%), 🔴 Từ khóa Đốt tiền (>= 25 click hoặc > 1.5× CPA mà 0 đơn -> đề xuất hạ thầu/tạm dừng), 🔵 Đang học (< 20 click).\n3) Trình bảng đề xuất chỉnh thầu nháp để mình duyệt, giữ chặt TACOS toàn shop <= ${studio.budget.targetCirOrTacosPct}%.`,
+      `[CHẾ ĐỘ DRAFT-FIRST — SHOPEE RETAIL MEDIA]\nHãy mở trình duyệt Kênh Người Bán Shopee → Quảng Cáo Shopee của gian hàng ${ctx.brandLabel}:\n1) Đọc báo cáo hiệu quả Từ khóa Tìm kiếm và 3 vị trí Quảng cáo Khám phá 7 ngày gần nhất.\n2) Phân loại từ khóa vào Bảng Quảng Cáo theo 4 nhóm: 🛡️ Từ khóa Thương hiệu của shop (bảo vệ Top 1), 🟢 Từ khóa Vàng (>= 2 đơn, CIR tốt -> đề xuất tách Khớp Chính Xác +10..20%), 🔴 Từ khóa Đốt tiền (>= 25 click hoặc > 1.5× CPA mà 0 đơn -> đề xuất hạ thầu/tạm dừng), 🔵 Đang học (< 20 click).\n3) Trình bảng đề xuất chỉnh thầu nháp để mình duyệt, giữ chặt TACOS toàn shop <= ${studio.budget.targetCirOrTacosPct}%.`,
     );
   };
 
@@ -1334,8 +1330,12 @@ export function AdsProWorkspace({
                   </div>
                   <span className="text-[11.5px] text-ink-secondary">
                     Mã SKU: <strong className="font-mono text-accent-text">{displaySkuCode(selectedSku)}</strong>
-                    {" · "}Công bố: <strong className="font-mono text-ink">{selectedSku.registrationCode || "Chính hãng"}</strong>
-                    {" · "}Tồn KN-04:{" "}
+                    {selectedSku.registrationCode ? (
+                      <>
+                        {" · "}Mã hồ sơ: <strong className="font-mono text-ink">{selectedSku.registrationCode}</strong>
+                      </>
+                    ) : null}
+                    {" · "}Tồn kho:{" "}
                     <strong
                       className={cn(
                         "font-mono",
@@ -1649,7 +1649,7 @@ export function AdsProWorkspace({
                         </label>
                         <input
                           type="text"
-                          placeholder="VD: GMV Max · Tosowoong Peel Gel & Arbutin"
+                          placeholder="VD: GMV Max · Nhóm SKU Chủ Lực"
                           value={newCampaign.name}
                           onChange={(e) =>
                             setNewCampaign((p) => ({ ...p, name: e.target.value }))
@@ -2629,7 +2629,7 @@ export function AdsProWorkspace({
                       Đào & Cắt Từ Khóa Tìm Kiếm Shopee ({studio.keywords.length} từ khóa)
                     </h2>
                     <p className="text-[12px] text-ink-secondary">
-                      Bảo vệ Top 1 thương hiệu Korea Eundan đón khách từ TikTok, tách Khớp Chính Xác từ khóa Vàng và cắt sớm từ khóa đốt tiền 0 đơn.
+                      Bảo vệ Top 1 từ khóa thương hiệu của shop, tách Khớp Chính Xác từ khóa Vàng và cắt sớm từ khóa đốt tiền 0 đơn.
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -2865,15 +2865,15 @@ export function AdsProWorkspace({
                         },
                         {
                           key: "coverAndFrameReady",
-                          label: "Ảnh bìa chuẩn nhận diện chính hãng Korea Eundan & khung ưu đãi rõ ràng",
+                          label: "Ảnh bìa chuẩn nhận diện chính hãng & khung ưu đãi rõ ràng",
                         },
                         {
                           key: "voucherAndBundleActive",
-                          label: "Đã bật Voucher Shop + Combo Mua Kèm Deal Sốc kích AOV >= 500k",
+                          label: "Đã bật Voucher Shop + Combo Mua Kèm Deal Sốc tối ưu giá trị đơn (AOV)",
                         },
                         {
                           key: "sharedPosBufferChecked",
-                          label: "Đã đối chiếu tồn kho đệm POS chung 2 sàn với @Kho Vận · Shopee Eundan",
+                          label: "Đã đối chiếu tồn kho khả dụng với bộ phận Kho Vận chống bán âm kho",
                         },
                       ] as const
                     ).map((gate) => (
@@ -2999,7 +2999,7 @@ export function AdsProWorkspace({
                       Máy Quét Kịch Bản Hook 3s, Text Overlay & Caption Ads (0 Token)
                     </h2>
                     <p className="text-[12px] text-ink-secondary">
-                      Kiểm tra tức thì 2 tầng: Tường lửa VÙNG B / Sàn đối thủ & Chính sách quảng cáo {ctx.industry === "tpbvsk" ? "TPBVSK 27/2025/ĐKSP" : "Mỹ phẩm"}.
+                      Kiểm tra tức thì: Tường lửa VÙNG B / Sàn đối thủ{ctx.industry === "tpbvsk" ? " & Quy định quảng cáo TPBVSK" : ctx.industry === "cosmetics" ? " & Quy định quảng cáo Mỹ phẩm" : ""}.
                     </p>
                   </div>
                   <span
@@ -3293,11 +3293,7 @@ export function AdsProWorkspace({
                 <KpiCard
                   label="Cổng Anti-Loss Chặn Lỗ / Chặn Tồn"
                   value={`${portfolio.promoBlockedCount} bị chặn`}
-                  hint={
-                    ctx.brandKey === "eundan"
-                      ? "Chặn thủng giá sàn hoặc vi phạm 3 hộp tồn đệm chung 2 sàn"
-                      : "Chặn thủng giá sàn hoặc vượt tồn khả dụng an toàn"
-                  }
+                  hint="Chặn thủng giá sàn hoặc vượt tồn khả dụng an toàn"
                   tone={portfolio.promoBlockedCount > 0 ? "danger" : "success"}
                 />
               </div>

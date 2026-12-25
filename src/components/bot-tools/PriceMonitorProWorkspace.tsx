@@ -26,7 +26,6 @@ import {
   readLocalPriceMonitorState,
   serializePriceMonitorMemoryDoc,
   writeLocalPriceMonitorState,
-  type PriceBrand,
   type PriceComparisonRule,
   type PriceFloorSku,
   type PriceMonitorConfig,
@@ -47,8 +46,6 @@ type StatusFilter = "all" | "open" | ViolationStatus;
 
 const fieldCls =
   "h-9 w-full rounded-lg border border-hairline/60 bg-inset px-2.5 text-[13px] text-ink outline-none transition-colors focus:border-accent";
-
-const BRAND_OPTIONS: readonly PriceBrand[] = ["Kangnam", "Ronas", "Eundan", "Khác"];
 
 const SEVERITY_META: Record<ViolationSeverity, { label: string; cls: string }> = {
   critical: {
@@ -139,7 +136,7 @@ export function PriceMonitorProWorkspace({
 
   const [addingSku, setAddingSku] = useState(false);
   const [newSku, setNewSku] = useState({
-    brand: "Kangnam" as PriceBrand,
+    brand: "",
     name: "",
     skuCode: "",
     keywords: "",
@@ -150,7 +147,7 @@ export function PriceMonitorProWorkspace({
   const [addingViolation, setAddingViolation] = useState(false);
   const [newViolation, setNewViolation] = useState({
     platform: "shopee" as PricePlatform,
-    brand: "Eundan" as PriceBrand,
+    brand: "",
     productName: "",
     shopName: "",
     listedPrice: "",
@@ -161,7 +158,7 @@ export function PriceMonitorProWorkspace({
 
   const [newWhitelist, setNewWhitelist] = useState({
     shopName: "",
-    brand: "Kangnam" as PriceBrand,
+    brand: "",
     platform: "all" as PricePlatform | "all",
     role: "dealer" as WhitelistRole,
     note: "",
@@ -264,13 +261,11 @@ export function PriceMonitorProWorkspace({
             return;
           }
         }
-        const initial = readLocalPriceMonitorState(bot.id);
-        await putServerMemory(bot.id, bot.name, initial);
       } catch {
         if (notify) flashToast("Đang dùng dữ liệu lưu cục bộ trên trình duyệt.");
       }
     },
-    [bot.id, bot.name, flashToast, putServerMemory],
+    [bot.id, flashToast],
   );
 
   useEffect(() => {
@@ -431,7 +426,7 @@ export function PriceMonitorProWorkspace({
     }
     const created: PriceFloorSku = {
       id: `sku-${Date.now().toString(36)}`,
-      brand: newSku.brand,
+      brand: newSku.brand.trim() || "Chính hãng",
       name,
       skuCode: newSku.skuCode.trim().toUpperCase() || undefined,
       keywords: newSku.keywords.trim() || name,
@@ -480,7 +475,7 @@ export function PriceMonitorProWorkspace({
       id: `vio-${Date.now().toString(36)}`,
       detectedAt: new Date().toLocaleString("vi-VN"),
       platform: newViolation.platform,
-      brand: newViolation.brand,
+      brand: newViolation.brand.trim() || "Chính hãng",
       productName,
       shopName,
       listedPrice,
@@ -497,7 +492,7 @@ export function PriceMonitorProWorkspace({
     setAddingViolation(false);
     setNewViolation({
       platform: "shopee",
-      brand: "Eundan",
+      brand: "",
       productName: "",
       shopName: "",
       listedPrice: "",
@@ -533,7 +528,7 @@ export function PriceMonitorProWorkspace({
     const created: WhitelistShopEntry = {
       id: `wl-${Date.now().toString(36)}`,
       shopName,
-      brand: newWhitelist.brand,
+      brand: newWhitelist.brand.trim() || "Chính hãng",
       platform: newWhitelist.platform,
       role: newWhitelist.role,
       note: newWhitelist.note.trim() || undefined,
@@ -828,19 +823,13 @@ export function PriceMonitorProWorkspace({
                       <option value="tiktok">TikTok Shop</option>
                       <option value="lazada">Lazada</option>
                     </select>
-                    <select
+                    <input
+                      type="text"
                       value={newViolation.brand}
-                      onChange={(e) =>
-                        setNewViolation((p) => ({ ...p, brand: e.target.value as PriceBrand }))
-                      }
+                      onChange={(e) => setNewViolation((p) => ({ ...p, brand: e.target.value }))}
+                      placeholder="Nhãn hàng (không bắt buộc)"
                       className={fieldCls}
-                    >
-                      {BRAND_OPTIONS.map((b) => (
-                        <option key={b} value={b}>
-                          {b}
-                        </option>
-                      ))}
-                    </select>
+                    />
                     <input
                       type="text"
                       value={newViolation.shopName}
@@ -1058,24 +1047,18 @@ export function PriceMonitorProWorkspace({
 
               {addingSku && (
                 <div className="grid grid-cols-1 gap-2.5 rounded-xl border border-hairline/50 bg-inset/60 p-3 md:grid-cols-3">
-                  <select
+                  <input
+                    type="text"
                     value={newSku.brand}
-                    onChange={(e) =>
-                      setNewSku((p) => ({ ...p, brand: e.target.value as PriceBrand }))
-                    }
+                    onChange={(e) => setNewSku((p) => ({ ...p, brand: e.target.value }))}
+                    placeholder="Nhãn hàng (VD: Thương hiệu của shop)"
                     className={fieldCls}
-                  >
-                    {BRAND_OPTIONS.map((b) => (
-                      <option key={b} value={b}>
-                        Nhãn hàng: {b}
-                      </option>
-                    ))}
-                  </select>
+                  />
                   <input
                     type="text"
                     value={newSku.name}
                     onChange={(e) => setNewSku((p) => ({ ...p, name: e.target.value }))}
-                    placeholder="Tên sản phẩm (VD: Vitamin C Eundan 60v)"
+                    placeholder="Tên sản phẩm (VD: Áo khoác kaki / Máy xay mini)"
                     className={cn(fieldCls, "md:col-span-2")}
                   />
                   <input
@@ -1089,7 +1072,7 @@ export function PriceMonitorProWorkspace({
                     type="text"
                     value={newSku.keywords}
                     onChange={(e) => setNewSku((p) => ({ ...p, keywords: e.target.value }))}
-                    placeholder="Từ khóa tìm trên sàn (VD: vitamin c eundan 1000mg)"
+                    placeholder="Từ khóa tìm trên sàn (VD: ao khoac kaki chinh hang)"
                     className={cn(fieldCls, "md:col-span-2")}
                   />
                   <input
@@ -1230,19 +1213,13 @@ export function PriceMonitorProWorkspace({
                     className={fieldCls}
                   />
                   <div className="flex gap-2">
-                    <select
+                    <input
+                      type="text"
                       value={newWhitelist.brand}
-                      onChange={(e) =>
-                        setNewWhitelist((p) => ({ ...p, brand: e.target.value as PriceBrand }))
-                      }
+                      onChange={(e) => setNewWhitelist((p) => ({ ...p, brand: e.target.value }))}
+                      placeholder="Nhãn hàng"
                       className={fieldCls}
-                    >
-                      {BRAND_OPTIONS.map((b) => (
-                        <option key={b} value={b}>
-                          {b}
-                        </option>
-                      ))}
-                    </select>
+                    />
                     <button
                       type="button"
                       onClick={handleAddWhitelist}
