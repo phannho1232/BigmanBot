@@ -616,7 +616,7 @@ export function KocProWorkspace({
             .join(", ")
         : "các sản phẩm chủ lực đang bán trên shop";
     dispatchPromptWithFlush(
-      `Hãy chạy script kỹ năng koc-studio-sync (node .agents/skills/koc-studio-sync/scripts/koc-studio.mjs criteria) để đọc tiêu chí săn KOC mới nhất từ ${KOC_MEMORY_PATH} (Follow >= ${numFmt.format(studio.criteria.minFollowers)}, GMV 30 ngày >= ${formatVnd(studio.criteria.minGmv30d)}, tỷ lệ trả clip >= ${studio.criteria.minClipReturnRatePct}%, tệp "${studio.criteria.targetNiche}") tập trung cho sản phẩm: ${skuList}. Mở trình duyệt ${platformName} của gian hàng để lọc danh sách KOC tiềm năng mới đạt chuẩn và cập nhật trực tiếp vào bảng chờ duyệt bằng lệnh node .agents/skills/koc-studio-sync/scripts/koc-studio.mjs upsert --stage pending.`,
+      `[QUY CHẾ ĐỌC JSON SIÊU TIẾT KIỆM TOKEN — CẤM LẬT TRANG CHỤP SNAPSHOT]\nHãy chạy script kỹ năng koc-studio-sync (node .agents/skills/koc-studio-sync/scripts/koc-studio.mjs criteria) để đọc tiêu chí săn KOC mới nhất từ ${KOC_MEMORY_PATH} (Follow >= ${numFmt.format(studio.criteria.minFollowers)}, GMV 30 ngày >= ${formatVnd(studio.criteria.minGmv30d)}, tỷ lệ trả clip >= ${studio.criteria.minClipReturnRatePct}%, tệp "${studio.criteria.targetNiche}") tập trung cho sản phẩm: ${skuList}. Mở trình duyệt ${platformName} của gian hàng, gắn mã JS từ koc-studio.mjs browser-hook qua agent_browser_eval ({ world: "page" }) và dùng window.__BMB_DRAIN__("") / window.__BMB_DOM_JSON__(120) để trích xuất JSON danh sách KOC tiềm năng đạt chuẩn, rồi ghi hàng loạt 1 lần vào ${KOC_MEMORY_PATH} bằng lệnh node .agents/skills/koc-studio-sync/scripts/koc-studio.mjs batch-json (hoặc koc-studio.mjs upsert --stage pending).`,
     );
   };
 
@@ -626,7 +626,7 @@ export function KocProWorkspace({
         ? "Shopee Seller Center / Tiếp thị liên kết (Shopee AMS)"
         : "TikTok Shop Seller Center / TikTok Affiliate Center";
     dispatchPromptWithFlush(
-      `Hãy mở trình duyệt ${sellerPortal} đang đăng nhập của gian hàng, đọc danh sách các sản phẩm thật đang mở bán / mở chiến dịch Affiliate (tên sản phẩm, giá bán niêm yết, % hoa hồng Mở / Target hiện tại), sau đó chạy node .agents/skills/koc-studio-sync/scripts/koc-studio.mjs clear-demo-skus để xóa SKU minh họa và chạy node .agents/skills/koc-studio-sync/scripts/koc-studio.mjs upsert-sku để đồng bộ toàn bộ sản phẩm thật vào ${KOC_MEMORY_PATH}.`,
+      `[QUY CHẾ ĐỌC JSON SIÊU TIẾT KIỆM TOKEN — CẤM LẬT TRANG CHỤP SNAPSHOT]\nHãy mở trình duyệt ${sellerPortal} đang đăng nhập của gian hàng, gắn mã JS từ koc-studio.mjs browser-hook qua agent_browser_eval ({ world: "page" }) và dùng window.__BMB_DRAIN__("") / window.__BMB_DOM_JSON__(150) để đọc JSON danh sách các sản phẩm đang mở bán / mở chiến dịch Affiliate (tên sản phẩm, giá bán niêm yết, % hoa hồng Mở / Target hiện tại; nếu danh sách lớn có thể xuất CSV rồi chạy koc-studio.mjs import-csv), sau đó ghi hàng loạt 1 lần vào ${KOC_MEMORY_PATH} qua node .agents/skills/koc-studio-sync/scripts/koc-studio.mjs batch-json (hoặc koc-studio.mjs upsert-sku).`,
     );
   };
 

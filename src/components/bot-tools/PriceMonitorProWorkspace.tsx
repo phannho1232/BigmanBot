@@ -382,11 +382,11 @@ export function PriceMonitorProWorkspace({
       )
       .join("\n");
     dispatchPromptWithFlush(
-      `Hãy quét phá giá ngay trên các sàn: ${platformsText} cho ${realSkus.length} SKU đang bật trong memory/price-monitor-studio.md.\nQuy tắc: bỏ qua toàn bộ shop trong Whitelist, đối chiếu theo ${
+      `[QUY CHẾ ĐỌC JSON SIÊU TIẾT KIỆM TOKEN — CẤM CHỤP SNAPSHOT TOÀN TRANG TÌM KIẾM]\nHãy quét phá giá ngay trên các sàn: ${platformsText} cho ${realSkus.length} SKU đang bật trong memory/price-monitor-studio.md.\nQuy tắc bắt buộc:\n1) Khi mở trang tìm kiếm trên từng sàn, gắn mã JS từ price-monitor-studio.mjs browser-hook qua agent_browser_eval ({ world: "page" }) rồi gọi window.__BMB_DRAIN__("") / window.__BMB_DOM_JSON__(80) để đọc thẳng mảng JSON 50–60 sản phẩm/trang (tên SP, giá bán, tên shop, URL) mà không cần chụp snapshot giao diện.\n2) Bỏ qua toàn bộ shop trong Whitelist, đối chiếu theo ${
         studio.config.comparisonRule === "listed_price"
           ? "giá niêm yết của shop (chưa trừ voucher sàn)"
           : "giá sau voucher của shop"
-      }, chụp ảnh bằng chứng lưu vào evidence/ và ghi kết quả phá giá mới vào memory/price-monitor-studio.md bằng lệnh price-monitor-studio.mjs để bảng Giao diện cập nhật tự động.\n\nDanh sách SKU ưu tiên:\n${skuLines}`,
+      }; chỉ mở trang và chụp ảnh bằng chứng lưu vào evidence/ đối với đúng shop thực sự vi phạm giá sàn, rồi ghi hàng loạt kết quả vào memory/price-monitor-studio.md qua price-monitor-studio.mjs batch-json (hoặc add-violation).\n\nDanh sách SKU ưu tiên:\n${skuLines}`,
     );
   };
 

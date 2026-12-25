@@ -174,7 +174,9 @@ describe("E-Commerce Pricing Pro ready-made bot", () => {
       expect(skill.name).toBe(skillName);
       expect(skill.enabled).toBe(true);
       expect(skill.files?.map((f) => f.path)).toContain(scriptPath);
+      expect(skill.files?.map((f) => f.path)).toContain("scripts/browser-json-hook.js");
       expect(bot!.soul).toContain(skillName);
+      expect(bot!.soul).toContain("agent_browser_eval");
     }
   });
 });

@@ -515,8 +515,14 @@ export function CskhProWorkspace({
       ctx.platform === "shopee"
         ? "Kênh Người Bán Shopee (Shopee Chat & Quản lý Đánh giá)"
         : "TikTok Shop Seller Center (Hộp thư Chat khách hàng & Đánh giá sản phẩm)";
+    const lawNote =
+      ctx.industry === "tpbvsk"
+        ? "bắt buộc kèm câu khuyến cáo TPBVSK khi nêu công dụng"
+        : ctx.industry === "cosmetics"
+          ? "cấm tuyệt đối từ đặc trị / chữa khỏi / trắng cấp tốc"
+          : "trung thực đúng thông tin sản phẩm, không cam kết phóng đại";
     dispatchPromptWithFlush(
-      `Hãy chạy node .agents/skills/cskh-studio-sync/scripts/cskh-studio.mjs summary để đọc chuẩn SLA (${ctx.slaWindowLabel} >= ${studio.sla.slaTargetPct}%) từ ${CSKH_MEMORY_PATH}. Sau đó mở trình duyệt ${portal} đang đăng nhập của gian hàng ${ctx.brandLabel}:\n1) Quét các tin nhắn khách hàng đang chờ phản hồi và các đánh giá 1–3 sao mới nhất.\n2) Phân loại đúng ma trận P0 / P1 / P2, soạn sẵn câu trả lời Bản nháp sạch luật (${ctx.industry === "tpbvsk" ? "bắt buộc kèm câu khuyến cáo TPBVSK khi nêu công dụng" : "cấm tuyệt đối từ đặc trị / chữa khỏi / trắng cấp tốc"} & 0 vi phạm VÙNG B) và ghi lên Bảng CSKH qua script node .agents/skills/cskh-studio-sync/scripts/cskh-studio.mjs upsert-ticket / upsert-review / set-sla.\n3) Nếu phát hiện ca P0 kích ứng / phản ứng y tế hoặc đòi hoàn tiền ngoài sàn, bắn ngay cảnh báo khẩn sang ${ctx.zaloAlertBotMention}.`,
+      `[QUY CHẾ ĐỌC JSON SIÊU TIẾT KIỆM TOKEN — CẤM MỞ CHỤP SNAPSHOT TỪNG HỘI THOẠI]\nHãy chạy node .agents/skills/cskh-studio-sync/scripts/cskh-studio.mjs summary để đọc chuẩn SLA (${ctx.slaWindowLabel} >= ${studio.sla.slaTargetPct}%) từ ${CSKH_MEMORY_PATH}. Sau đó mở trình duyệt ${portal} đang đăng nhập của gian hàng ${ctx.brandLabel}:\n1) Gắn ngay mã JS từ cskh-studio.mjs browser-hook qua agent_browser_eval ({ world: "page" }) và gọi window.__BMB_DRAIN__("") / window.__BMB_DOM_JSON__(100) để đọc thẳng dữ liệu JSON danh sách tin nhắn chưa phản hồi, % phản hồi Chat SLA và đánh giá 1–3 sao mới nhất.\n2) Phân loại đúng ma trận P0 / P1 / P2, soạn câu trả lời Bản nháp sạch luật (${lawNote} & 0 vi phạm VÙNG B) và ghi hàng loạt 1 lần lên Bảng CSKH qua node .agents/skills/cskh-studio-sync/scripts/cskh-studio.mjs batch-json (hoặc cskh-studio.mjs upsert-ticket / upsert-review / set-sla).\n3) Nếu phát hiện ca P0 khẩn cấp hoặc đòi giao dịch ngoài sàn, bắn ngay cảnh báo sang ${ctx.zaloAlertBotMention}.`,
     );
   };
 

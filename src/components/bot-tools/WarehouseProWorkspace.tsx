@@ -566,7 +566,7 @@ export function WarehouseProWorkspace({
     const portal =
       ctx.platform === "shopee" ? "Kênh Người Bán Shopee (Quản lý Sản phẩm & Tồn kho)" : "TikTok Shop Seller Center (Quản lý Sản phẩm & Kho)";
     dispatchPromptWithFlush(
-      `Hãy chạy node .agents/skills/warehouse-studio-sync/scripts/warehouse-studio.mjs summary để đọc ngưỡng cảnh báo tồn (< ${studio.rules.lowStockThreshold}) từ ${WAREHOUSE_MEMORY_PATH}. Sau đó mở trình duyệt ${portal} đang đăng nhập của gian hàng, đọc danh sách tồn kho thực tế và đơn chờ đóng gói của các SKU hiện có, xóa lô mẫu nếu đã có dữ liệu thật (warehouse-studio.mjs clear-demo-lots) và đồng bộ tồn kho lên Bảng Kho Vận qua lệnh node .agents/skills/warehouse-studio-sync/scripts/warehouse-studio.mjs upsert-lot.`,
+      `[QUY CHẾ ĐỌC JSON SIÊU TIẾT KIỆM TOKEN — CẤM LẬT TRANG CHỤP SNAPSHOT]\nHãy chạy node .agents/skills/warehouse-studio-sync/scripts/warehouse-studio.mjs summary để đọc ngưỡng cảnh báo tồn (< ${studio.rules.lowStockThreshold}) từ ${WAREHOUSE_MEMORY_PATH}. Sau đó mở trình duyệt ${portal} đang đăng nhập của gian hàng:\n1) Chạy node .agents/skills/warehouse-studio-sync/scripts/warehouse-studio.mjs browser-hook lấy mã JS gắn qua agent_browser_eval ({ world: "page" }), rồi gọi window.__BMB_DRAIN__("") / window.__BMB_FETCH_JSON__(url) / window.__BMB_DOM_JSON__(150) để đọc thẳng dữ liệu JSON danh sách sản phẩm & tồn kho (nếu shop > 200 SKU thì ưu tiên bấm Xuất file Excel/CSV của sàn rồi chạy warehouse-studio.mjs import-csv <file> — TUYỆT ĐỐI KHÔNG bấm lật từng trang kèm agent_browser_snapshot).\n2) Gom toàn bộ dữ liệu tồn kho & đơn chờ giao ghi 1 lần duy nhất qua node .agents/skills/warehouse-studio-sync/scripts/warehouse-studio.mjs batch-json (hoặc upsert-lot).`,
     );
   };
 
@@ -606,7 +606,7 @@ export function WarehouseProWorkspace({
         ? "Kênh Người Bán Shopee (Quản lý Vận chuyển / Chờ lấy hàng)"
         : "TikTok Shop Seller Center (Đơn hàng chờ xử lý / Sắp trễ hạn SLA)";
     dispatchPromptWithFlush(
-      `Hãy mở trình duyệt ${portal} đang đăng nhập của gian hàng (${ctx.slaBadgeLabel}; Cut-off: ${studio.rules.cutoffTimeNote}), kiểm tra toàn bộ đơn hàng đang chờ đóng gói hoặc sắp chạm hạn bàn giao ĐVVC, ghép lô xuất gợi ý theo chuẩn FEFO và cập nhật trực tiếp lên Tab 2 qua lệnh node .agents/skills/warehouse-studio-sync/scripts/warehouse-studio.mjs upsert-order.`,
+      `[QUY CHẾ ĐỌC JSON SIÊU TIẾT KIỆM TOKEN — CẤM LẬT TRANG CHỤP SNAPSHOT]\nHãy mở trình duyệt ${portal} đang đăng nhập của gian hàng (${ctx.slaBadgeLabel}; Cut-off: ${studio.rules.cutoffTimeNote}), gắn mã JS từ warehouse-studio.mjs browser-hook qua agent_browser_eval ({ world: "page" }) và dùng window.__BMB_DRAIN__("") / window.__BMB_DOM_JSON__(150) để đọc JSON toàn bộ đơn chờ đóng gói hoặc sắp chạm hạn bàn giao ĐVVC, rồi cập nhật 1 lần lên Tab 2 qua node .agents/skills/warehouse-studio-sync/scripts/warehouse-studio.mjs batch-json (hoặc upsert-order).`,
     );
   };
 
@@ -629,8 +629,12 @@ export function WarehouseProWorkspace({
       ctx.platform === "shopee"
         ? "Kênh Người Bán Shopee (Trả hàng / Hoàn tiền / Khiếu nại ĐVVC)"
         : "TikTok Shop Seller Center (Đơn hoàn trả / Khiếu nại vận chuyển)";
+    const quarantineNote =
+      ctx.industry === "general"
+        ? "kiểm tra ngoại quan/tem mác và khóa quarantine_locked nếu kiện hàng móp vỡ hư hỏng hoặc nghi bị tráo"
+        : "mọi kiện rách seal / móp vỡ / kích ứng bắt buộc khóa trạng thái quarantine_locked — cấm nhập lại kho bán";
     dispatchPromptWithFlush(
-      `Hãy mở trình duyệt ${portal} của gian hàng, kiểm tra các đơn hoàn trả / giao thất bại mới nhất, phân loại tình trạng kiện hoàn và ghi lên Tab 3 qua lệnh node .agents/skills/warehouse-studio-sync/scripts/warehouse-studio.mjs upsert-return (lưu ý mọi kiện rách seal / móp vỡ / kích ứng bắt buộc khóa trạng thái quarantine_locked — cấm nhập lại kho bán).`,
+      `[QUY CHẾ ĐỌC JSON SIÊU TIẾT KIỆM TOKEN — CẤM LẬT TRANG CHỤP SNAPSHOT]\nHãy mở trình duyệt ${portal} của gian hàng, gắn mã JS từ warehouse-studio.mjs browser-hook qua agent_browser_eval ({ world: "page" }) và đọc JSON danh sách đơn hoàn trả / giao thất bại mới nhất qua window.__BMB_DRAIN__("") / window.__BMB_DOM_JSON__(100), phân loại tình trạng kiện hoàn (${quarantineNote}) rồi ghi 1 lần lên Tab 3 qua node .agents/skills/warehouse-studio-sync/scripts/warehouse-studio.mjs batch-json (hoặc upsert-return).`,
     );
   };
 
