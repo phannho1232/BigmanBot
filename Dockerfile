@@ -83,7 +83,7 @@ FROM node:24-bookworm-slim AS runtime
 # servers over ssh; curl backs the healthcheck. tini is
 # the server image's init, and what its launcher falls back to as PID 1.
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ca-certificates curl git openssh-client tini \
+  && apt-get install -y --no-install-recommends ca-certificates curl git openssh-client tini unzip \
     libxcb-shm0 libx11-xcb1 libx11-6 libxcb1 libxext6 libxrandr2 \
     libxcomposite1 libxcursor1 libxdamage1 libxfixes3 libxi6 libgtk-3-0 \
     libpangocairo-1.0-0 libpango-1.0-0 libatk1.0-0 libcairo-gobject2 \
@@ -97,9 +97,10 @@ RUN apt-get update \
 # and a Chrome for Testing with its libraries, so a server bot can browse.
 # Pin here and in server/browser-engine-release.ts together.
 ARG AGENT_BROWSER_VERSION=0.45.0
+ARG MIN_CHROME_FOR_TESTING_VERSION=160.0.8195.19
 # `agent-browser install` fetches Chrome for Testing's last-known-good Stable;
 # the publish job passes that version so a Chrome release rebuilds this layer.
-ARG CHROME_CACHE_TAG=""
+ARG CHROME_CACHE_TAG="min-160.0.8195.19"
 # Chrome for Testing has no Linux ARM64 build, so an arm64 image takes
 # Debian's Chromium instead, linked at the same path; the publish job passes
 # its newest bookworm version so a Debian security update rebuilds it too.
@@ -116,7 +117,16 @@ RUN echo "agent-browser ${AGENT_BROWSER_VERSION}, Chrome for Testing ${CHROME_CA
        apt-get update && apt-get install -y --no-install-recommends chromium && rm -rf /var/lib/apt/lists/* \
        && mkdir -p /opt/openmausbot-browser /etc/chromium/policies && ln -s /usr/lib/chromium/chromium /opt/openmausbot-browser/chrome; \
      else HOME=/opt/openmausbot-browser agent-browser install \
-       && ln -s /opt/openmausbot-browser/.agent-browser/browsers/chrome-*/chrome /opt/openmausbot-browser/chrome; \
+       && installed_ver="$(/opt/openmausbot-browser/.agent-browser/browsers/chrome-*/chrome --version 2>/dev/null | sed -n 's/.* \([0-9][0-9.]*\).*/\1/p' | head -n 1)" \
+       && if [ -z "$installed_ver" ] || ! node -e 'const [a,b]=process.argv.slice(1).map(v=>v.split(".").map(Number));for(let i=0;i<4;i++){if((a[i]||0)!==(b[i]||0))process.exit((a[i]||0)>(b[i]||0)?0:1)}process.exit(0)' "$installed_ver" "$MIN_CHROME_FOR_TESTING_VERSION"; then \
+            rm -rf /opt/openmausbot-browser/.agent-browser/browsers/chrome-* \
+            && mkdir -p /opt/openmausbot-browser/.agent-browser/browsers /tmp/npm-cache/cft \
+            && curl -fsSL "https://storage.googleapis.com/chrome-for-testing-public/${MIN_CHROME_FOR_TESTING_VERSION}/linux64/chrome-linux64.zip" -o /tmp/npm-cache/cft/chrome.zip \
+            && unzip -q /tmp/npm-cache/cft/chrome.zip -d /tmp/npm-cache/cft \
+            && mv /tmp/npm-cache/cft/chrome-linux64 "/opt/openmausbot-browser/.agent-browser/browsers/chrome-${MIN_CHROME_FOR_TESTING_VERSION}"; \
+          fi \
+       && ln -s /opt/openmausbot-browser/.agent-browser/browsers/chrome-*/chrome /opt/openmausbot-browser/chrome \
+       && /opt/openmausbot-browser/chrome --version; \
      fi \
   && native="$(readlink -f "$(command -v agent-browser)")" \
   && case "$native" in */agent-browser/bin/agent-browser-linux-*) ;; *) echo "agent-browser is not a native binary: $native" >&2; exit 1;; esac \
