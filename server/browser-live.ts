@@ -17,6 +17,7 @@ import type { PersonReason } from "./browser/input-log.ts";
 import { BROWSER_HELD_ELSEWHERE } from "../shared/browser-held.ts";
 import { BrowserHostError, sandboxRefused } from "./browser/chrome/host-setup.ts";
 import { subscribeHeartbeat } from "./sse-fanout.ts";
+import { writeBytes } from "./write-bytes.ts";
 
 const execute = promisify(execFile);
 /** A frame of the largest page the view sizes (MAX_PAGE_PIXELS) is up to about 2.8 MB of base64 for a page of noise, and two
@@ -40,7 +41,7 @@ export const BROWSER_ASLEEP_ERROR = { type: "error", retryable: false, asleep: t
 export const BROWSER_WAITING = { type: "waiting", reason: "busy" };
 /** What a view hears while its browser is slow to start: it keeps waiting, and is not told a bot is busy. */
 const BROWSER_STARTING = { type: "waiting", reason: "starting" };
-export { BrowserLiveError, INPUT_BATCH_LIMIT, parseBrowserLiveAction } from "./browser/live-action.ts";
+export { BrowserLiveError, parseBrowserLiveAction } from "./browser/live-action.ts";
 
 export class BrowserActionFailedError extends BrowserLiveError {
   readonly settled = true;
@@ -277,7 +278,7 @@ export class BrowserLive {
     if (viewer.blocked) return;
     const { type, ...data } = message;
     let written: boolean;
-    try { written = viewer.res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`); }
+    try { written = writeBytes(viewer.res, `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`); }
     catch { this.close(viewer, true, true); return; }
     if (!written) {
       viewer.blocked = true;

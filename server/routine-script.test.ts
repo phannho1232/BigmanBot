@@ -132,15 +132,17 @@ describe("runScript", () => {
 
   it("stops at its limit when a tool never answers, and when the program never yields", async () => {
     const stuck = tools({ app: () => new Promise(() => {}) });
-    expect(await run("await tools.app('github', 'GITHUB_X', {});", { tools: stuck, timeoutMs: 1_000 })).toEqual({
+    // Long enough for the worker to start and send its call on a loaded runner, so the call is pending at the limit.
+    expect(await run("await tools.app('github', 'GITHUB_X', {});", { tools: stuck, timeoutMs: 5_000 })).toEqual({
       ok: false,
-      error: "The script ran out of time (1 s).",
+      error: "The script ran out of time (5 s).",
       output: expect.stringMatching(/^tool calls: 0 finished, 1 pending \(app \d+ ms\)$/),
     });
     expect(await run("while (true) {}", { timeoutMs: 1_000 })).toMatchObject({ ok: false, error: expect.stringContaining("ran out of time") });
   });
 
   it("counts its limit from when its thread is running, so a slow thread start is not charged to the program", async () => {
+    // The start is held past the limit, and the limit leaves seconds for a loaded runner to run the program itself.
     vi.resetModules();
     vi.doMock("node:worker_threads", async (importOriginal) => {
       const real = await importOriginal<typeof import("node:worker_threads")>();
@@ -149,14 +151,14 @@ describe("runScript", () => {
         override postMessage(...args: Parameters<InstanceType<typeof real.Worker>["postMessage"]>): void {
           if (this.held) return super.postMessage(...args);
           this.held = true;
-          setTimeout(() => super.postMessage(...args), 1_500);
+          setTimeout(() => super.postMessage(...args), 5_500);
         }
       }
       return { ...real, Worker: SlowStart };
     });
     try {
       const { runScript: runSlow } = await import("./routine-script-runner.ts");
-      expect(await runSlow({ code: "return { state: 1 };", uses: [], state: null, now: 1_000, runs: 0, tools: tools(), timeoutMs: 1_000 }))
+      expect(await runSlow({ code: "return { state: 1 };", uses: [], state: null, now: 1_000, runs: 0, tools: tools(), timeoutMs: 5_000 }))
         .toEqual({ ok: true, state: 1 });
     } finally {
       vi.doUnmock("node:worker_threads");
@@ -279,13 +281,15 @@ describe("runScript", () => {
     const stalledDiscovery = tools({
       toolkits: () => new Promise<readonly string[]>(() => {}),
     });
+    const started = Date.now();
     const outcome = await run(`
       let stalled = "";
       try { await tools.app("github", "GITHUB_X", {}, null, { timeoutMs: 100 }); }
       catch (error) { stalled = error.message; }
       return { state: stalled };
-    `, { tools: stalledDiscovery, timeoutMs: 2_000 });
+    `, { tools: stalledDiscovery, timeoutMs: 10_000 });
     expect(outcome).toEqual({ ok: true, state: "tools.app timed out after 100 ms" });
+    expect(Date.now() - started).toBeLessThan(9_000);
   });
 
   it("never dispatches an app call whose toolkit lookup only answered after the call's deadline", async () => {

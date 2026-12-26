@@ -39,6 +39,16 @@ export function createLocalPagesHost(options: {
   const root = resolve(options.dataDir, "published-pages-files");
 
   return {
+    async confirmCreatedPage(pageId: string, call: PagesCall = {}): Promise<Published | PagesFailure> {
+      call.assertActive?.();
+      const pageDir = PAGE_ID.test(pageId) ? resolve(root, pageId) : "";
+      if (!pageDir || !pageDir.startsWith(root + sep) || !existsSync(pageDir)) {
+        return { ok: false, reason: "gone", message: "That page no longer exists." };
+      }
+      const base = options.origin().replace(/\/+$/, "");
+      return { ok: true, pageId, url: `${base}/api/published-pages/${pageId}/`, usage: { pages: Math.max(1, options.count()), limit: LOCAL_PAGE_LIMIT }, badge: false };
+    },
+
     async publish(
       input: {
         title: string;

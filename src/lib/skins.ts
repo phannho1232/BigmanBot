@@ -28,6 +28,8 @@ export const SKINS: readonly Skin[] = [
   { id: "pop", get name() { return t("i18nExt.g3.skins.popName"); }, get tagline() { return t("i18nExt.g3.skins.popTagline"); } },
   { id: "halloween", get name() { return t("i18nExt.g3.skins.halloweenName"); }, get tagline() { return t("i18nExt.g3.skins.halloweenTagline"); } },
   { id: "diwali", get name() { return t("i18nExt.g3.skins.diwaliName"); }, get tagline() { return t("i18nExt.g3.skins.diwaliTagline"); } },
+  { id: "christmas", get name() { return t("i18nExt.g3.skins.christmasName"); }, get tagline() { return t("i18nExt.g3.skins.christmasTagline"); } },
+  { id: "christmas-day", get name() { return t("i18nExt.g3.skins.christmasDayName"); }, get tagline() { return t("i18nExt.g3.skins.christmasDayTagline"); } },
   { id: "aurora", get name() { return t("i18nExt.g3.skins.auroraName"); }, get tagline() { return t("i18nExt.g3.skins.auroraTagline"); } },
   { id: "classic-daylight", get name() { return t("i18nExt.g3.skins.classicDaylightName"); }, get tagline() { return t("i18nExt.g3.skins.classicDaylightTagline"); } },
   { id: "classic-midnight", get name() { return t("i18nExt.g3.skins.classicMidnightName"); }, get tagline() { return t("i18nExt.g3.skins.classicMidnightTagline"); } },

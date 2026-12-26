@@ -17,11 +17,11 @@ import { promptWithReply, replyTargetIn } from "../replies.ts";
 import { askToUseYourComputer, resolveYourComputerAsk, YourComputerDeclined } from "../your-computer-consent.ts";
 import { liveDenialMessage } from "../request-card.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import { acceptedSendMatch, sendFingerprint, SendSequencer } from "../send-idempotency.ts";
-import { _queuedCount, drainSteeredMessages, queuedSteeredMessage, queueSteeredMessage } from "../steer-queue.ts";
+import { acceptedSendMatch, directSendKey, sendFingerprint, SendSequencer } from "../send-idempotency.ts";
+import { _queuedCount, cancelSteeredMessage, drainSteeredMessages, queuedSteeredMessage, queuedSteerSnapshot, queueSteeredMessage, STEER_HOLD_MS } from "../steer-queue.ts";
 import { Store, type Message } from "../store.ts";
 import { sendingSession } from "../sending-sessions.ts";
-import { ownWindowLine, settingsSessionLine } from "../own-window-sends.ts";
+import { ownersLine, ownWindowLine, settingsSessionLine } from "../own-window-sends.ts";
 import { typedWords } from "../typed-sends.ts";
 import { USER_ERROR } from "../user-errors.ts";
 import { BROWSER_PAGE_SOURCE, BROWSER_TAB_SOURCE } from "../browser-page.ts";
@@ -75,7 +75,7 @@ async function fixture(over: Partial<Record<keyof BotMessageRouteDeps, unknown>>
     state.accepted.push(input);
     if (guardedStart) return guardedStart(store.projectBotForTask(input.botId, input.threadId)!);
     state.prompts.push(promptWithReply(input.text, input.replyTo));
-    return sequencer.run(input.sendId ? `bot:${input.botId}:${input.threadId}:${input.sendId}` : undefined, sendFingerprint(input.text, input.replyTo?.id), async () => {
+    return sequencer.run(input.sendId ? directSendKey(input.botId, input.threadId, input.sendId) : undefined, sendFingerprint(input.text, input.replyTo?.id), async () => {
       if (state.hold) await state.hold;
       if (state.refuse) throw state.refuse;
       if (input.sendId) {
@@ -125,6 +125,7 @@ async function fixture(over: Partial<Record<keyof BotMessageRouteDeps, unknown>>
     relayedReaction: (...args: Parameters<BotMessageRouteDeps["relayedReaction"]>) => { state.relayed.push(args); },
     fromPhone: () => state.fromPhone,
     notePhoneSend: (sendId: string) => { state.phoneSends.push(sendId); },
+    directSendPending: (botId: string, thread: string, sendId: string) => sequencer.pending(directSendKey(botId, thread, sendId)),
     pressRecords: () => state.records,
     serverPress: (_bot: unknown, thread: string, messageId: string, action: { type: string }) => {
       state.serverPresses.push({ threadId: thread, messageId, type: action.type });
@@ -137,7 +138,9 @@ async function fixture(over: Partial<Record<keyof BotMessageRouteDeps, unknown>>
     const url = new URL(req.url ?? "/", "http://localhost");
     try {
       const session = req.headers["x-test-session"];
-      const auth = (typeof session === "string" ? { kind: "session", session: { id: session }, scopes: ["admin"] } : { kind: "loopback", scopes: ["admin"] }) as RequestAuth;
+      const companion = req.headers["x-test-companion"];
+      const auth = (typeof session === "string" ? { kind: "session", session: { id: session }, scopes: ["admin"] }
+        : { kind: "loopback", scopes: ["admin"], ...(typeof companion === "string" ? { companionDevice: companion } : {}) }) as RequestAuth;
       const handled = await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody });
       if (!handled) json(res, 404, { from: "inline routes" });
     } catch (error) {
@@ -164,6 +167,10 @@ async function fixture(over: Partial<Record<keyof BotMessageRouteDeps, unknown>>
     const response = await fetch(`${base}/api/bots/${bot.id}/queue/${queueId}`, { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ threadId }) });
     return { status: response.status, body: await response.json() as Record<string, any> };
   };
+  const reorderQueued = async (body: unknown) => {
+    const response = await fetch(`${base}/api/bots/${bot.id}/queue/reorder`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    return { status: response.status, body: await response.json() as Record<string, any> };
+  };
   const steerQueued = async (queueId: string) => {
     const response = await fetch(`${base}/api/bots/${bot.id}/queue/${queueId}/steer`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ threadId }) });
     return { status: response.status, body: await response.json() };
@@ -187,8 +194,43 @@ async function fixture(over: Partial<Record<keyof BotMessageRouteDeps, unknown>>
     const response = await fetch(`${base}/api/bots/${bot.id}/turns/${turnId}/put-back-files`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     return { status: response.status, body: await response.json() as Record<string, any> };
   };
-  return { store, bot, threadId, state, post, respond, edit, cancelQueued, steerQueued, context, reviewSkills, putBackFiles, show, row, sent, patches: vi.spyOn(store, "patchMessage") };
+  return { base, store, bot, threadId, state, post, respond, edit, cancelQueued, reorderQueued, steerQueued, context, reviewSkills, putBackFiles, show, row, sent, patches: vi.spyOn(store, "patchMessage") };
 }
+
+describe("reordering the bot queue", () => {
+  it("reorders queued messages and validates input, ownership, and missing ids", async () => {
+    let refusal: string | null = null;
+    const f = await fixture({
+      runOwners: { removeRefusal: () => refusal },
+    });
+    const first = queueSteeredMessage(f.bot.id, f.threadId, "first");
+    const second = queueSteeredMessage(f.bot.id, f.threadId, "second");
+    try {
+      for (const threadId of [null, 42, {}, " "]) {
+        expect(await f.reorderQueued({ threadId, queueIds: [first.id, second.id] })).toMatchObject({ status: 400 });
+      }
+      expect(await f.reorderQueued({ threadId: f.threadId, queueIds: [] })).toMatchObject({ status: 400 });
+      expect(await f.reorderQueued({ threadId: f.threadId, queueIds: [first.id, first.id] })).toMatchObject({ status: 400 });
+      expect(await f.reorderQueued({ threadId: f.threadId, queueIds: ["missing"] })).toMatchObject({ status: 404 });
+
+      refusal = "someone else queued this";
+      expect(await f.reorderQueued({ threadId: f.threadId, queueIds: [second.id, first.id] })).toMatchObject({
+        status: 403,
+        body: { code: "queued_not_yours" },
+      });
+
+      refusal = null;
+      expect(await f.reorderQueued({ threadId: f.threadId, queueIds: [second.id, first.id] })).toEqual({
+        status: 200,
+        body: { ok: true, threadId: f.threadId },
+      });
+      expect(queuedSteerSnapshot(() => true)[f.threadId]?.map((item) => item.text)).toEqual(["second", "first"]);
+    } finally {
+      cancelSteeredMessage(f.bot.id, first.id, f.threadId);
+      cancelSteeredMessage(f.bot.id, second.id, f.threadId);
+    }
+  });
+});
 
 describe("steering the held bot queue", () => {
   async function running() {
@@ -243,6 +285,79 @@ describe("steering the held bot queue", () => {
     expect(await steerQueued(queued.id)).toMatchObject({ status: 200, body: { steered: true, queueIds: [queued.id, next.id] } });
     expect(steer).toHaveBeenCalledExactlyOnceWith(threadId, "one addition\n\nanother");
     expect(clearUnattended).toHaveBeenCalledExactlyOnceWith(threadId);
+  });
+});
+
+describe("steering beside a queued command", () => {
+  it.each(["refused", "steered"] as const)("keeps the order they were sent in when the turn ends while the steer is on its way (%s)", async (outcome) => {
+    const ran: string[] = [];
+    const drain = () => drainSteeredMessages(f.store, (_botId, threadId, prompt) => {
+      ran.push(prompt);
+      f.store.setTaskActivity(f.bot.id, threadId, "working");
+    });
+    const f: Awaited<ReturnType<typeof fixture>> = await fixture({
+      liveTurn: () => "turn",
+      pendingComputerSelection: () => false,
+      engineSteersImages: () => false,
+      handoffs: { current: () => undefined, steered: vi.fn() },
+      clearUnattended: vi.fn(),
+      drainQueuedSends: () => drain(),
+      runningTurnInstance: () => ({ instanceId: "claude", adapter: { capabilities: { queueing: true, agentsMcp: true }, steer: async () => {
+        f.store.setTaskActivity(f.bot.id, f.threadId, "idle");
+        drain();
+        return outcome;
+      } } }),
+    });
+    f.store.setTaskActivity(f.bot.id, f.threadId, "working");
+    const ordinary = queueSteeredMessage(f.bot.id, f.threadId, "use euros");
+    const command = queueSteeredMessage(f.bot.id, f.threadId, "/swarm two shops");
+    try {
+      await f.steerQueued(ordinary.id);
+      expect(ran).toEqual([outcome === "refused" ? "use euros" : "/swarm two shops"]);
+      expect(_queuedCount(f.threadId)).toBe(outcome === "refused" ? 1 : 0);
+    } finally {
+      cancelSteeredMessage(f.bot.id, command.id, f.threadId);
+    }
+  });
+
+  it("runs the command that waits when the engine never answers the steer", async () => {
+    const ran: string[] = [];
+    let answer!: (outcome: "steered") => void, sent!: () => void;
+    const steering = new Promise<void>((resolve) => { sent = resolve; });
+    const drain = () => drainSteeredMessages(f.store, (_botId, threadId, prompt) => {
+      ran.push(prompt);
+      f.store.setTaskActivity(f.bot.id, threadId, "working");
+    });
+    const f: Awaited<ReturnType<typeof fixture>> = await fixture({
+      liveTurn: () => "turn",
+      pendingComputerSelection: () => false,
+      engineSteersImages: () => false,
+      handoffs: { current: () => undefined, steered: vi.fn() },
+      clearUnattended: vi.fn(),
+      drainQueuedSends: () => drain(),
+      runningTurnInstance: () => ({ instanceId: "claude", adapter: { capabilities: { queueing: true, agentsMcp: true }, steer: () => {
+        sent();
+        return new Promise((resolve) => { answer = resolve; });
+      } } }),
+    });
+    f.store.setTaskActivity(f.bot.id, f.threadId, "working");
+    const ordinary = queueSteeredMessage(f.bot.id, f.threadId, "use euros");
+    const command = queueSteeredMessage(f.bot.id, f.threadId, "/swarm two shops");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const reply = f.steerQueued(ordinary.id);
+      await steering;
+      f.store.setTaskActivity(f.bot.id, f.threadId, "idle");
+      drain();
+      expect(ran).toEqual([]);
+      vi.advanceTimersByTime(STEER_HOLD_MS);
+      expect(ran).toEqual(["/swarm two shops"]);
+      answer("steered");
+      await reply;
+    } finally {
+      vi.useRealTimers();
+      cancelSteeredMessage(f.bot.id, command.id, f.threadId);
+    }
   });
 });
 
@@ -367,6 +482,15 @@ describe("POST /api/threads/:id/respond skill batches", () => {
 });
 
 describe("a /refine message", () => {
+  it("is refused, and saved nowhere, for someone who can't change the bot's skills; anything else they write is not", async () => {
+    const reviewSkillsNow = vi.fn(() => Promise.resolve({ state: "nothing", applied: [] }));
+    const { post, state, sent, threadId } = await fixture({ reviewSkillsNow, reviewRefusal: () => ({ error: "Only people who can edit Helpdesk can change this." }) });
+    expect(await post({ threadId, text: "/refine Never ask first." })).toMatchObject({ status: 403, body: { error: "Only people who can edit Helpdesk can change this." } });
+    expect([reviewSkillsNow.mock.calls, sent()]).toEqual([[], []]);
+    expect((await post({ threadId, text: "Hello" })).status).toBe(202);
+    expect(state.accepted.length + state.started.length).toBeGreaterThan(0);
+  });
+
   it("goes to the skill review, not the bot: saved in the chat, acknowledged, then the review's result", async () => {
     const lines: string[] = [];
     let finish: (report: { state: "nothing"; applied: [] }) => void = () => {};
@@ -524,6 +648,28 @@ describe("Retry on a line a caller sent through the Bot API", () => {
     const answer = await edit(sent.id, { threadId, text: "Sum up the report", sendId: SEND });
     expect(answer).toMatchObject({ status: 202, body: { ok: true, message: { text: "Sum up the report", via: "api", sendId: SEND } } });
     expect(calls).toEqual([[bot.id, threadId, expect.objectContaining({ id: sent.id }), SEND]]);
+    expect(state.started).toEqual([]);
+  });
+
+  it("keeps the active branch pinned while an owner API call awaits teammates", async () => {
+    let working = true;
+    const { base, store, bot, threadId } = await fixture({ botApiWorking: () => working });
+    const earlier = store.appendMessage(threadId, { role: "user", kind: "text", text: "earlier" });
+    const sent = store.branchMessage(threadId, earlier.id, "delegate", undefined, undefined, undefined, { via: "api" })!;
+    const select = () => fetch(`${base}/api/bots/${bot.id}/active-branch`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ threadId, messageId: earlier.id }),
+    });
+    expect((await select()).status).toBe(409);
+    expect(store.activeLeaf(threadId)).toBe(sent.id);
+    working = false;
+    expect((await select()).status).toBe(200);
+    expect(store.activeLeaf(threadId)).toBe(earlier.id);
+  });
+
+  it("refuses a changed API message while the owner request awaits teammates", async () => {
+    const { store, threadId, state, edit } = await fixture({ botApiWorking: () => true });
+    const sent = store.appendMessage(threadId, { role: "user", kind: "text", text: "original", via: "api" });
+    expect((await edit(sent.id, { threadId, text: "replacement" })).status).toBe(409);
     expect(state.started).toEqual([]);
   });
 
@@ -1215,6 +1361,47 @@ describe("POST /api/bots/:id/messages from the desktop app's own window", () => 
     expect(ownWindowLine(threadId, line)).toBe(false);
   });
 
+  it("notes a send from a phone paired with the desktop's companion as the owner's for lent computers only", async () => {
+    const { threadId, post } = await fixture();
+    const sent = await post({ threadId, sendId: SEND, text: words }, "", { "x-test-companion": "phone-1" });
+    expect(sent.status, JSON.stringify(sent.body)).toBe(202);
+    expect(ownersLine(threadId, sent.body.message)).toBe(true);
+    expect(ownWindowLine(threadId, sent.body.message), "not the window's linked Chrome or standing approvals").toBe(false);
+  });
+
+  it("gives a companion phone's send without an id one, so its line is still known as the owner's", async () => {
+    const { threadId, post } = await fixture();
+    const sent = await post({ threadId, text: words }, "", { "x-test-companion": "phone-1" });
+    expect(sent.status, JSON.stringify(sent.body)).toBe(202);
+    expect(sent.body.message.sendId).toEqual(expect.any(String));
+    expect(ownersLine(threadId, sent.body.message)).toBe(true);
+  });
+
+  it("notes no proof for a send that only joins a press still being accepted", async () => {
+    for (const headers of [{ "x-test-companion": "phone-1" }, {}] as Record<string, string>[]) {
+      const { threadId, state, post, show } = await fixture();
+      const widgetId = show("routineForm");
+      let release = () => {};
+      state.hold = new Promise<void>((done) => { release = done; });
+      const pressing = post({ threadId, sendId: SEND, widgetAction: { messageId: widgetId, ref: "confirm", values: { days: "mon,tue,wed,thu,fri,sat,sun", report: "discord:releases" } } });
+      await vi.waitFor(() => expect(state.accepted).toHaveLength(1));
+      const joining = post({ threadId, sendId: SEND, text: state.accepted[0]!.text, replyToId: widgetId }, "", headers);
+      await vi.waitFor(() => expect(state.accepted).toHaveLength(2));
+      release();
+      const [pressed, joined] = await Promise.all([pressing, joining]);
+      expect([pressed.status, joined.status], JSON.stringify(joined.body)).toEqual([202, 202]);
+      expect(joined.body.message.id, "one line, the press's").toBe(pressed.body.message.id);
+      expect(ownersLine(threadId, pressed.body.message), JSON.stringify(headers)).toBe(false);
+    }
+  });
+
+  it("does not note a companion send on a headless server", async () => {
+    const { threadId, post } = await fixture({}, false);
+    const sent = await post({ threadId, sendId: SEND, text: words }, "", { "x-test-companion": "phone-1" });
+    expect(sent.status, JSON.stringify(sent.body)).toBe(202);
+    expect(ownersLine(threadId, sent.body.message)).toBe(false);
+  });
+
   it("does not note a bare loopback send on a headless server, where it may be a bot's shell", async () => {
     const { threadId, post } = await fixture({}, false);
     const plain = await post({ threadId, sendId: SEND, text: words });
@@ -1395,6 +1582,24 @@ describe("POST /api/bots/:id/messages with tagged apps", () => {
     expect(sent.status, JSON.stringify(sent.body)).toBe(202);
     expect(state.accepted.at(-1)?.replyTo?.id).toBe(imageMsg.id);
     expect(state.prompts.at(-1)).toContain("[image]");
+  });
+});
+
+describe("POST /api/bots/:id/messages letting tagged teammates answer", () => {
+  it("hands tagAnswers to the turn only when the person allowed it", async () => {
+    const { threadId, state, post } = await fixture();
+    expect((await post({ threadId, text: "@Pepper how far along are the notes?", sendId: SEND, tagAnswers: true })).status).toBe(202);
+    expect(state.accepted.at(-1)?.tagAnswers).toBe(true);
+    expect((await post({ threadId, text: "@Pepper and the slides?", sendId: "send-tag-answers-off-0001", tagAnswers: false })).status).toBe(202);
+    expect(state.accepted.at(-1)).not.toHaveProperty("tagAnswers");
+  });
+
+  it.each([["a string", "true"], ["a number", 1], ["a list", [true]]])("refuses %s", async (_case, tagAnswers) => {
+    const { threadId, state, post } = await fixture();
+    const refused = await post({ threadId, text: "@Pepper hi", sendId: SEND, tagAnswers });
+    expect(refused.status).toBe(400);
+    expect(refused.body.error).toBe("tagAnswers must be true or false");
+    expect(state.accepted).toEqual([]);
   });
 });
 

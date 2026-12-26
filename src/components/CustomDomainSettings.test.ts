@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import { setLocale } from "@/lib/i18n";
-import { CustomDomainDnsRecord, customDomainDnsName, customDomainProxyExample, type CustomDomainStatus } from "./CustomDomainSettings";
+import { CustomDomainDnsRecord, customDomainDnsName, type CustomDomainStatus } from "./CustomDomainSettings";
 
 beforeEach(() => {
   setLocale("en");
@@ -17,17 +17,6 @@ const status: CustomDomainStatus = {
   webhookPort: 23457,
   serverIpv4: "8.8.8.8",
 };
-
-describe("custom domain setup guidance", () => {
-  it("uses this server's ports and leaves both app and hooks on loopback", () => {
-    const config = customDomainProxyExample(status);
-    expect(config).toContain("reverse_proxy 127.0.0.1:23456");
-    expect(config).toContain("reverse_proxy 127.0.0.1:23457");
-    expect(config).toContain("handle /hooks/*");
-    expect(config).toContain("flush_interval -1");
-    expect(config).not.toContain("0.0.0.0");
-  });
-});
 
 describe("copyable DNS record", () => {
   it.each([

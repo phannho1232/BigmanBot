@@ -18,7 +18,6 @@ export {
   approvalModeOptions,
   approvalModeOptionsFor,
   approvalModeSelectionRequiresLocalDesktop,
-  type ApprovalModeOption,
 } from "@/lib/approval-mode-options";
 
 export function ApprovalModeSelector({

@@ -66,6 +66,11 @@ export function replyTargetText(message: Pick<Message, "text" | "attachments" | 
   return body.trim() ? body : attachmentSummary(message.attachments);
 }
 
+/** A target with the control a checked press used; a typed reply keeps the plain target. */
+export function pressedTarget(target: Message | undefined, press: Message["widgetPress"]): ReplyTarget | undefined {
+  return target && press ? { ...target, widgetPress: press } : target;
+}
+
 export function replyTargetIn(messages: readonly Message[], value: unknown): Message | undefined {
   if (value === undefined || value === null || value === "") return undefined;
   if (typeof value !== "string") throw Object.assign(new Error("replyToId must be a message id"), { status: 400 });
@@ -205,6 +210,12 @@ export function promptWithReply(text: string, target: ReplyTarget | undefined, u
   ].join("\n");
 }
 
+function pressedLine(press: Message["widgetPress"]): string {
+  if (!press) return "";
+  const payload = press.action.payload === undefined ? "" : `, payload: ${JSON.stringify(press.action.payload)}`;
+  return `[pressed ${JSON.stringify(press.label)}, action: ${press.action.type}${payload}]\n`;
+}
+
 export function transcriptText(stored: Message, messagesById: ReadonlyMap<string, Message>, userName: PersonName = "User"): string {
   // A voice note's words live on its attachment; the provider reads them after the text, as it always has.
   const message = { ...stored, text: contextText(stored) };
@@ -222,6 +233,6 @@ export function transcriptText(stored: Message, messagesById: ReadonlyMap<string
       : `[replying to ${replySpeaker(quoted, userName)}'s app: “${excerpt}”]\n${message.text}`;
   }
   return quoted.kind === "widget"
-    ? `[answering ${replySpeaker(quoted, userName)}'s widget: “${excerpt}”]\n${message.text}`
+    ? `[answering ${replySpeaker(quoted, userName)}'s widget: “${excerpt}”]\n${pressedLine(message.widgetPress)}${message.text}`
     : `[replying to ${replySpeaker(quoted, userName)}: “${excerpt}”]\n${message.text}`;
 }

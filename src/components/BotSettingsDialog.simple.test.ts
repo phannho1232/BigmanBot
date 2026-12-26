@@ -600,6 +600,7 @@ describe("the avatar editor", () => {
     expect(rendered.html.match(/aria-label="Use \w+ mascot color"/g)).toHaveLength(12);
     expect(rendered.html).not.toContain(">Halloween<");
     expect(rendered.html).not.toContain(">Diwali<");
+    expect(rendered.html).not.toContain(">Christmas<");
     expect(rendered.html).not.toContain(">Winkfold<");
     expect(has(rendered, "data-avatar-face", "idle")).toBe(false);
     expect(find(rendered, "aria-label", "Use the Cursor body").props["aria-pressed"]).toBe(true);
@@ -621,13 +622,14 @@ describe("the avatar editor", () => {
     const open = editor(bot);
     expect(find(open, "data-avatar-more").props["aria-expanded"]).toBe(true);
     expect(open.html.match(/aria-label="Use the [^"]+ body"/g)).toHaveLength(
-      EVERYDAY_BODY_IDS.length + 20 + winkfoldPackBodies("doodles").length,
+      EVERYDAY_BODY_IDS.length + 30 + winkfoldPackBodies("doodles").length,
     );
     expect(open.html).toContain(">Winkfold<");
     expect(open.html).toMatch(/aria-pressed="true"[^>]*data-winkfold-pack="doodles"|data-winkfold-pack="doodles"[^>]*aria-pressed="true"/);
     expect(open.html).toContain('aria-label="Use the Side-Eye body"');
     expect(open.html).toContain(">Halloween<");
     expect(open.html).toContain(">Diwali<");
+    expect(open.html).toContain(">Christmas<");
     click(find(open, "aria-label", "Use the Pumpkin body"));
     expect(patch).toHaveBeenLastCalledWith({ mascotBody: "pumpkin" });
     click(find(open, "aria-label", "Use the Kaju katli body"));
@@ -1219,12 +1221,17 @@ describe("the Bot settings page", () => {
     },
   );
 
-  it("shows legacy Antigravity Auto as Ask without a third pill or a change to the saved mode", () => {
+  it("shows Antigravity Auto as Approve for me in a third selected pill without changing the saved mode", () => {
     fixture.derived.engine = engine({ driverKind: "antigravityAgent" });
     fixture.derived.approvalMode = "auto";
     const rendered = opened(makeBot({ approvalMode: "auto" }), "access");
-    expect(segment(rendered, "data-approval-choice").options).toHaveLength(2);
-    expect(pressed(rendered.html, "data-approval-choice")).toEqual(["ask"]);
+    const acts = segment(rendered, "data-approval-choice");
+    expect(acts.options.map((option) => [option.value, option.label, Boolean(option.disabled)])).toEqual([
+      ["ask", "Ask for approval", false],
+      ["full", "Full access", false],
+      ["auto", "Approve for me", true],
+    ]);
+    expect(pressed(rendered.html, "data-approval-choice")).toEqual(["auto"]);
     expect(patch).not.toHaveBeenCalled();
   });
 
