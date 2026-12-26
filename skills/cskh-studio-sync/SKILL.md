@@ -10,9 +10,9 @@ Giao diện 3 tab CSKH đọc và lưu dữ liệu trực tiếp tại `memory/c
 
 ## Quy tắc Đọc JSON Siêu Tiết Kiệm Token (BẮT BUỘC — Cấm cuộn chụp `snapshot` từng hội thoại)
 
-1. **Hứng JSON API Hộp thư Chat & Đánh giá của sàn:**
-   - Mở khung Chat / Quản lý Đánh giá trên Shopee hoặc TikTok Shop, lấy mã JS bằng `node "<skillDir>/scripts/cskh-studio.mjs" browser-hook` rồi chạy qua `agent_browser_eval` với `{ "world": "page" }`.
-   - Gọi `window.__BMB_DRAIN__("")` hoặc `window.__BMB_DOM_JSON__(100)` trong `agent_browser_eval` để lấy toàn bộ danh sách hội thoại chưa trả lời, chỉ số % phản hồi Chat SLA và đánh giá 1–3 sao dưới dạng **JSON gọn nhẹ** — **TUYỆT ĐỐI KHÔNG** mở từng tin nhắn và gọi `agent_browser_snapshot` lặp lại.
+1. **Dùng công cụ lõi `agent_browser_json` để đọc JSON API Hộp thư Chat & Đánh giá (0 token bơm hook):**
+   - Mở khung Chat / Quản lý Đánh giá trên Shopee hoặc TikTok Shop bằng `agent_browser_open({ url, noSnapshot: true })`.
+   - Gọi `agent_browser_json({ source: "network", action: "list" })` rồi `action: "read"` hoặc `action: "save"` để lấy toàn bộ danh sách hội thoại chưa trả lời, chỉ số % phản hồi Chat SLA và đánh giá 1–3 sao dưới dạng **JSON gọn nhẹ** — **TUYỆT ĐỐI KHÔNG** mở từng tin nhắn và gọi `agent_browser_snapshot` lặp lại.
 2. **Ghi hàng loạt 1 lệnh (`batch-json`):**
    - Phân loại P0/P1/P2, soạn câu trả lời nháp tuân thủ Tường lửa Vùng B, và đẩy toàn bộ `sla`, `tickets`, `reviews` vào bảng trong **1 lệnh `batch-json` duy nhất**.
 

@@ -219,7 +219,7 @@ function follow(context: ExtensionToolContext): number {
 
 export async function executeExtensionTool(context: ExtensionToolContext, call: ToolCall): Promise<ToolResult> {
   if (call.name === RESTART_TOOL) return errorResult(RESTART_HERE);
-  if (call.name === "agent_browser_eval") return errorResult(refusalText("evaluate-refused"));
+  if (call.name === "agent_browser_eval" || call.name === "agent_browser_json") return errorResult(refusalText("evaluate-refused"));
   const tabName = "tab" in call.input ? call.input.tab : undefined;
 
   if (call.name === "agent_browser_open" || (call.name === "agent_browser_tabs" && call.input.action === "new")) {
@@ -255,6 +255,7 @@ export async function executeExtensionTool(context: ExtensionToolContext, call: 
     const lead = opened
       ? `Opened ${shownUrl(opened.url)} in ${name}${opened.status && opened.status >= 400 ? `; the site answered HTTP ${opened.status}` : ""}.`
       : `${name} is open at ${sanitizeUrl(known?.url ?? "about:blank") || known?.url || "about:blank"}.`;
+    if (call.input.noSnapshot) return textResult(lead, "Snapshot skipped (noSnapshot=true). Call agent_browser_read to read text or agent_browser_snapshot when you need element refs.");
     const snapshot = await snapshotOf(context, grant, false);
     if (snapshot.isError) return withParts(textResult(lead), ...textParts(snapshot));
     return withParts(textResult(lead, "Page observed after navigation. Its refs are current, so act on them without another snapshot. Check this result for redirects, sign-in requirements or page errors before reporting task success:"), ...textParts(snapshot));

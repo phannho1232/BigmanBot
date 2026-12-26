@@ -10,9 +10,9 @@ Giao diện Quản Lý Quảng Cáo đọc và lưu dữ liệu trực tiếp t�
 
 ## Quy tắc Đọc JSON Siêu Tiết Kiệm Token (BẮT BUỘC — Cấm lật trang chụp `snapshot`)
 
-1. **Hứng JSON API Trình quản lý Quảng cáo & Khuyến mãi của sàn:**
-   - Ngay khi mở trang TikTok Ads / GMV Max / Shopee Ads / Khuyến mãi sàn, lấy mã JS qua `node "<skillDir>/scripts/ads-studio.mjs" browser-hook` và truyền vào `agent_browser_eval` với `{ "world": "page" }`.
-   - Gọi `window.__BMB_DRAIN__("")` hoặc `window.__BMB_DOM_JSON__(120)` để đọc Số dư Ví Quảng cáo, toàn bộ danh sách chiến dịch GMV Max & Camp Thủ Công (chi tiêu, GMV, số đơn, ROI, CTR, CR), từ khóa và chương trình khuyến mãi sàn dưới dạng **JSON thuần** — **TUYỆT ĐỐI KHÔNG** bấm lật từng trang kèm `agent_browser_snapshot`.
+1. **Dùng công cụ lõi `agent_browser_json` đọc JSON API Trình quản lý Quảng cáo & Khuyến mãi (0 token bơm hook):**
+   - Mở trang TikTok Ads / GMV Max / Shopee Ads / Khuyến mãi sàn bằng `agent_browser_open({ url, noSnapshot: true })`.
+   - Gọi `agent_browser_json({ source: "network", action: "list" })` rồi `action: "read"` hoặc `action: "save"` để đọc Số dư Ví Quảng cáo, toàn bộ danh sách chiến dịch GMV Max & Camp Thủ Công (chi tiêu, GMV, số đơn, ROI, CTR, CR), từ khóa và chương trình khuyến mãi sàn dưới dạng **JSON thuần** — **TUYỆT ĐỐI KHÔNG** bấm lật từng trang kèm `agent_browser_snapshot`.
 2. **Ghi hàng loạt bằng 1 lệnh (`batch-json` hoặc `import-csv`):**
    - Gom tất cả `wallet`, `skus`, `campaigns`, `keywords`, `promoCampaigns` vào 1 JSON và ghi bằng **1 lệnh `batch-json` duy nhất**.
 

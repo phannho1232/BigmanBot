@@ -10,6 +10,7 @@ import type { Download } from "./cdp/downloads.ts";
 import type { PendingDialog } from "./cdp/dialogs.ts";
 import { DriverError, isUnanswered } from "./cdp/errors.ts";
 import { callOnNode, valueInWorld } from "./cdp/evaluate.ts";
+import { compactJsonForTool, pageJsonExtractorExpression } from "./cdp/network-json.ts";
 import type { PointerReporter } from "./cdp/actions.ts";
 import { navigable } from "./cdp/page.ts";
 import type { Screenshot } from "./cdp/screencast.ts";
@@ -60,6 +61,7 @@ export interface ToolContext {
   health(tab: Tab): Promise<string | null> | string | null;
   secretOnPage(tab: Tab): Promise<boolean>;
   saveScreenshot(data: Buffer, pageUrl: string): string;
+  saveJson?(data: string, pageUrl: string, label: string): string;
   downloads(): Download[];
   /** Whether the person holds a tab of this browser in the app: the bot's tabs then stay behind theirs. */
   personHolds?(): boolean;
@@ -284,7 +286,7 @@ export async function executeTool(context: ToolContext, call: ToolCall): Promise
       }, { read });
     }
     case "agent_browser_open": {
-      const { url, tab: which } = call.input;
+      const { url, noSnapshot, tab: which } = call.input;
       const address = url !== undefined && url.trim() !== "" ? agentUrl(url) : null;
       const existing = which === "new" ? null : which ? tabOf(context, which) : context.active();
       const tab = existing ?? await context.control.agent(null, () => context.openTab());
@@ -296,6 +298,14 @@ export async function executeTool(context: ToolContext, call: ToolCall): Promise
         const lead = opened
           ? `Opened ${sanitizeUrl(opened.url) || opened.url} in ${tab.id}${opened.status && opened.status >= 400 ? `; the site answered HTTP ${opened.status}` : ""}.`
           : `${tab.id} is open at ${sanitizeUrl(tab.page.url()) || tab.page.url()}.`;
+        if (noSnapshot) {
+          await context.browser.refreshTargets().catch(() => undefined);
+          return withParts(
+            textResult(dismissed ? `${dismissed} ${lead}` : lead, "Snapshot skipped (noSnapshot=true). Call agent_browser_json or agent_browser_read to inspect data, or agent_browser_snapshot when you need element refs."),
+            dialogNote(tab),
+            await context.health(tab),
+          );
+        }
         const snapshot = await snapshotResult(context, tab);
         return withParts(textResult(dismissed ? `${dismissed} ${lead}` : lead, "Page observed after navigation. Its refs are current, so act on them without another snapshot. Check this result for redirects, sign-in requirements or page errors before reporting task success:"), ...snapshot.content.map((part) => (part.type === "text" ? part.text : null)), dialogNote(tab));
       });
@@ -450,6 +460,89 @@ export async function executeTool(context: ToolContext, call: ToolCall): Promise
         if (await context.secretOnPage(tab)) return errorResult(SECRET_ON_PAGE_EVAL);
         const value = await tab.page.evaluate(call.input.expression, { world: call.input.world ?? "isolated", timeoutMs: remaining(context) });
         return textResult(value === undefined ? "undefined" : JSON.stringify(value));
+      });
+    }
+    case "agent_browser_json": {
+      const tab = tabOf(context, call.input.tab);
+      return act(context, tab, async () => {
+        if (await context.secretOnPage(tab)) return errorResult(SECRET_ON_PAGE_EVAL);
+        const source = call.input.source ?? "auto";
+        const action = call.input.action ?? "read";
+        const { id, filter, jsonPath, limit, maxBytes } = call.input;
+
+        if (action === "clear") {
+          tab.page.networkJson.clear();
+          return textResult(`Cleared captured network JSON buffer on ${tab.id}.`);
+        }
+
+        if (action === "list") {
+          const items = tab.page.networkJson.list({ filter, limit: limit ?? 25 });
+          return textResult(JSON.stringify({
+            tab: tab.id,
+            url: sanitizeUrl(tab.page.url()) || tab.page.url(),
+            captured: items.length,
+            responses: items,
+          }));
+        }
+
+        if (source === "network" || (source === "auto" && (id !== undefined || filter !== undefined))) {
+          const entry = await tab.page.networkJson.read({ id, filter });
+          if (!entry) {
+            const available = tab.page.networkJson.list({ limit: 10 });
+            return textResult(JSON.stringify({
+              ok: false,
+              reason: id ? `No captured JSON response with id ${id}.` : "No matching captured network JSON yet. Trigger/reload the page or use source='page'.",
+              recentResponses: available,
+            }));
+          }
+          if (action === "save") {
+            if (!context.saveJson) return errorResult("Saving JSON files is not available on this browser backend.");
+            const savedPath = context.saveJson(entry.raw, entry.url, entry.id);
+            const compacted = compactJsonForTool(entry.parsed, { path: jsonPath, limit: 5, maxBytes: 1_500 });
+            return textResult(JSON.stringify({
+              ok: true,
+              id: entry.id,
+              url: entry.url,
+              bytes: entry.bytes,
+              topKeys: compacted.topKeys,
+              path: savedPath,
+            }));
+          }
+          const compacted = compactJsonForTool(entry.parsed, { path: jsonPath, limit, maxBytes });
+          return textResult(JSON.stringify({
+            id: entry.id,
+            url: entry.url,
+            bytes: compacted.totalBytes,
+            truncated: compacted.truncated,
+            data: compacted.data,
+          }));
+        }
+
+        const pageData = await tab.page.evaluate(
+          pageJsonExtractorExpression({ path: jsonPath, limit }),
+          { world: "page", timeoutMs: remaining(context) },
+        );
+        if (action === "save") {
+          if (!context.saveJson) return errorResult("Saving JSON files is not available on this browser backend.");
+          const raw = JSON.stringify(pageData ?? null, null, 2);
+          const savedPath = context.saveJson(raw, tab.page.url(), "page");
+          return textResult(JSON.stringify({
+            ok: true,
+            source: "page",
+            url: sanitizeUrl(tab.page.url()) || tab.page.url(),
+            bytes: Buffer.byteLength(raw, "utf8"),
+            path: savedPath,
+          }));
+        }
+        const compacted = compactJsonForTool(pageData, { limit, maxBytes });
+        const networkResponses = source === "auto" ? tab.page.networkJson.list({ limit: 10 }) : undefined;
+        return textResult(JSON.stringify({
+          source,
+          bytes: compacted.totalBytes,
+          truncated: compacted.truncated,
+          data: compacted.data,
+          ...(networkResponses && networkResponses.length > 0 ? { networkResponses } : {}),
+        }));
       });
     }
     case "agent_browser_dialog": {

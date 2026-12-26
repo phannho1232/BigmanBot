@@ -21,6 +21,7 @@ export const TOOL_INPUTS = {
   agent_browser_status: z.object({ tab: actTab.optional() }),
   agent_browser_open: z.object({
     url: z.string().max(8_192).optional().describe("The address to open: http(s), about:blank or data:. A bare host such as example.com means https. Omit it to start the browser on its current page."),
+    noSnapshot: z.boolean().optional().describe("Skip the accessibility snapshot after opening, for reading structured data with agent_browser_json or agent_browser_read."),
     tab: tab.optional().describe("new opens another tab; t2 reuses that tab. Omit it for the tab in front."),
   }),
   agent_browser_navigate: z.object({
@@ -113,6 +114,16 @@ export const TOOL_INPUTS = {
     world: z.enum(["isolated", "page"]).optional().describe("isolated (the default) sees the DOM but not the page's own variables, and the page cannot see it. page runs among the page's scripts, which can observe it."),
     tab: actTab.optional(),
   }),
+  agent_browser_json: z.object({
+    source: z.enum(["auto", "network", "page"]).optional().describe("network reads captured API JSON; page extracts embedded JSON (YouTube, JSON-LD, Next/Nuxt/SSR, tables); auto returns page data plus network summary."),
+    action: z.enum(["read", "list", "save", "clear"]).optional().describe("list captured API JSON, read compacted JSON, save raw JSON to a file for script parsing, or clear the buffer. Defaults to read."),
+    id: z.string().min(1).max(32).optional().describe("Captured response id from action=list, such as j12."),
+    filter: z.string().min(1).max(200).optional().describe("Case-insensitive URL or key substring to filter captured network JSON."),
+    jsonPath: z.string().min(1).max(200).optional().describe("Dot path inside the JSON, such as data.items or youtubeVideos."),
+    limit: z.number().int().min(1).max(300).optional().describe("Max array items returned when reading. Defaults to 50."),
+    maxBytes: z.number().int().min(1_000).max(48_000).optional().describe("Max UTF-8 bytes returned when reading. Defaults to 16000."),
+    tab: actTab.optional(),
+  }),
   agent_browser_dialog: z.object({
     accept: z.boolean().describe("true accepts the open alert, confirm or prompt; false dismisses it."),
     promptText: z.string().max(4_000).optional().describe("The answer to a prompt, when accepting."),
@@ -149,6 +160,7 @@ const DESCRIPTIONS: Record<ToolName, string> = {
   agent_browser_upload: "Put files into a file input (ref or selector), or answer the file picker the page opened. Then submit its form as usual.",
   agent_browser_wait: "Wait until every condition given holds: a time, text on the page, an element appearing or going, the address, or a load state. 60 s at most.",
   agent_browser_eval: "Run JavaScript in the page and return its value. It needs the same control as clicking, and is refused while a filled password is still on the page.",
+  agent_browser_json: "Read structured JSON directly from the page (YouTube, JSON-LD, Next/Nuxt/SSR, tables) or passive CDP network API responses, or save raw JSON to a file for script processing without snapshot bloat.",
   agent_browser_dialog: "Accept or dismiss the alert, confirm or prompt dialog the page opened (agent_browser_status shows it). Nothing else works on the tab until it is answered.",
   agent_browser_tabs: "List, open, switch between or close your browser's tabs.",
   agent_browser_close: "Close a tab, or with no tab the whole browser. Saved sign-ins are kept.",

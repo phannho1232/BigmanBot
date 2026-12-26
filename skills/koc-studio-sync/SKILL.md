@@ -10,9 +10,9 @@ Giao diện 3 tab Book KOC đọc và lưu dữ liệu trực tiếp tại `memo
 
 ## Quy tắc Đọc JSON Siêu Tiết Kiệm Token (BẮT BUỘC — Cấm lật trang chụp `snapshot`)
 
-1. **Hứng JSON API Affiliate Center / Shopee AMS:**
-   - Khi mở Affiliate Center / Tìm kiếm Creator / Quản lý Mẫu thử hoặc danh sách sản phẩm hoa hồng, lấy mã JS qua `node "<skillDir>/scripts/koc-studio.mjs" browser-hook` rồi chạy bằng `agent_browser_eval` với `{ "world": "page" }`.
-   - Gọi `window.__BMB_DRAIN__("")` hoặc `window.__BMB_DOM_JSON__(120)` để lấy danh sách KOC (handle, followers, GMV 30d, tỷ lệ đăng bài) hoặc danh sách SKU hoa hồng dưới dạng **JSON thuần** — **TUYỆT ĐỐI KHÔNG** lật trang chụp `agent_browser_snapshot` từng dòng.
+1. **Dùng công cụ lõi `agent_browser_json` đọc JSON API Affiliate Center / Shopee AMS (0 token bơm hook):**
+   - Mở Affiliate Center / Tìm kiếm Creator / Quản lý Mẫu thử hoặc danh sách sản phẩm hoa hồng bằng `agent_browser_open({ url, noSnapshot: true })`.
+   - Gọi `agent_browser_json({ source: "network", action: "list" })` rồi `action: "read"` hoặc `action: "save"` để lấy danh sách KOC (handle, followers, GMV 30d, tỷ lệ đăng bài) hoặc danh sách SKU hoa hồng dưới dạng **JSON thuần** — **TUYỆT ĐỐI KHÔNG** lật trang chụp `agent_browser_snapshot` từng dòng.
 2. **Ghi hàng loạt bằng 1 lệnh (`batch-json` hoặc `import-csv`):**
    - Dùng `batch-json` để đẩy hàng chục/trăm SKU hoặc KOC vào `memory/koc-studio.md` chỉ trong **1 lần ghi nguyên tử**.
 

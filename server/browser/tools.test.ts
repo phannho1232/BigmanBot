@@ -6,12 +6,12 @@ import { MAX_SNAPSHOT_BYTES, snapshotText } from "./shape.ts";
 import { parseToolCall, targetOf, TOOL_LIST } from "./tools.ts";
 
 describe("the tool list", () => {
-  it("is the 21 browser tools and restart_browser, every schema closed and free of JSON Schema features some engines reject", () => {
+  it("is the 22 browser tools and restart_browser, every schema closed and free of JSON Schema features some engines reject", () => {
     expect(TOOL_LIST.map((tool) => tool.name)).toEqual([
       "agent_browser_status", "agent_browser_open", "agent_browser_navigate", "agent_browser_snapshot", "agent_browser_read",
       "agent_browser_screenshot", "agent_browser_click", "agent_browser_fill", "agent_browser_type", "agent_browser_press",
       "agent_browser_select", "agent_browser_check", "agent_browser_hover", "agent_browser_drag", "agent_browser_scroll",
-      "agent_browser_upload", "agent_browser_wait", "agent_browser_eval", "agent_browser_dialog", "agent_browser_tabs",
+      "agent_browser_upload", "agent_browser_wait", "agent_browser_eval", "agent_browser_json", "agent_browser_dialog", "agent_browser_tabs",
       "agent_browser_close", "restart_browser",
     ]);
     for (const tool of TOOL_LIST) {
@@ -54,6 +54,14 @@ describe("old tool names", () => {
   });
 
   it("says what is wrong with arguments it cannot use, and never runs a tool it does not have", () => {
+    expect(parseToolCall("agent_browser_open", { url: "https://youtube.com", noSnapshot: true })).toEqual({
+      ok: true,
+      call: { name: "agent_browser_open", input: { url: "https://youtube.com", noSnapshot: true } },
+    });
+    expect(parseToolCall("agent_browser_json", { source: "network", action: "save", id: "j2", jsonPath: "data.items" })).toEqual({
+      ok: true,
+      call: { name: "agent_browser_json", input: { source: "network", action: "save", id: "j2", jsonPath: "data.items" } },
+    });
     expect(parseToolCall("agent_browser_fill", { selector: "#a" })).toEqual({ ok: false, error: expect.stringContaining("text") });
     expect(parseToolCall("agent_browser_open", { tab: "t0" })).toEqual({ ok: false, error: expect.stringContaining("tab") });
     expect(parseToolCall("browser_navigate", {})).toEqual({ ok: false, error: "There is no browser tool named browser_navigate." });

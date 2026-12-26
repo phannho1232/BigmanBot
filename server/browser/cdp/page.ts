@@ -8,6 +8,7 @@ import { evaluate, valueInWorld, type EvaluateOptions } from "./evaluate.ts";
 import { FileChoosers, setInputFiles } from "./files.ts";
 import { FrameTree, type FrameTreeNode } from "./frames.ts";
 import { PageHealth, visibleHumanCheckFrames, type HealthReport } from "./health.ts";
+import { NetworkJsonCapture } from "./network-json.ts";
 import { Mouse, type Point } from "./input.ts";
 import { Navigations } from "./navigations.ts";
 import { Keyboard } from "./keyboard.ts";
@@ -78,6 +79,7 @@ export class CdpPage implements ActionContext, WaitContext {
   readonly auth = new AuthChallenges();
   readonly fileChoosers = new FileChoosers();
   readonly health: PageHealth;
+  readonly networkJson = new NetworkJsonCapture();
   readonly lifecycle: Lifecycle;
   readonly navigations: Navigations;
   readonly secrets = new SecretGuard();
@@ -110,6 +112,7 @@ export class CdpPage implements ActionContext, WaitContext {
     if (host.setup.handleAuth) this.auth.watch(session);
     this.fileChoosers.watch(session);
     this.health.watch(session);
+    this.networkJson.watch(session);
     this.frames.onChange((change) => {
       if (change.kind === "navigated" && change.frameId === this.frames.mainFrameId) {
         this.refs.invalidateAll();
@@ -174,6 +177,7 @@ export class CdpPage implements ActionContext, WaitContext {
     if (info.type === "iframe") {
       this.frames.watch(child, info.targetId);
       this.health.watch(child);
+      this.networkJson.watch(child);
       this.fileChoosers.watch(child);
       this.dialogs.watch(child);
       child.on("Target.attachedToTarget", (nested) => this.#child(nested));

@@ -10,9 +10,9 @@ Giao diện 3 tab Báo Cáo đọc và lưu dữ liệu trực tiếp tại `mem
 
 ## Quy tắc Đọc JSON Siêu Tiết Kiệm Token (BẮT BUỘC — Cấm chụp `snapshot` lặp lại)
 
-1. **Hứng JSON API Data Compass (TikTok) / Phân tích Bán hàng & Account Health (Shopee):**
-   - Mở trang Phân tích Bán hàng / Data Compass & Sức khỏe Gian hàng, chạy `node "<skillDir>/scripts/report-studio.mjs" browser-hook` rồi truyền vào `agent_browser_eval` (`world: "page"`).
-   - Dùng `window.__BMB_DRAIN__("")` hoặc `window.__BMB_DOM_JSON__(80)` để đọc thẳng JSON chỉ số Gross GMV, hoàn/hủy, đơn hàng, CR%, chi phí Ads, điểm phạt & Top SKU — **TUYỆT ĐỐI KHÔNG** chụp `agent_browser_snapshot` nhiều lần.
+1. **Dùng công cụ lõi `agent_browser_json` đọc JSON API Data Compass / Phân tích Bán hàng & Account Health (0 token bơm hook):**
+   - Mở trang Phân tích Bán hàng / Data Compass & Sức khỏe Gian hàng bằng `agent_browser_open({ url, noSnapshot: true })`.
+   - Gọi `agent_browser_json({ source: "network", action: "list" })` rồi `action: "read"` hoặc `action: "save"` để đọc thẳng JSON chỉ số Gross GMV, hoàn/hủy, đơn hàng, CR%, chi phí Ads, điểm phạt & Top SKU — **TUYỆT ĐỐI KHÔNG** chụp `agent_browser_snapshot` nhiều lần.
 2. **Ghi toàn bộ báo cáo bằng 1 lệnh (`batch-json`):**
    - Tổng hợp `metrics`, `health`, `roomNotes`, `skuMovers`, `actions` vào 1 JSON và gọi `batch-json` **1 lần duy nhất**.
 

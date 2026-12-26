@@ -6,7 +6,7 @@
 // Copyright (c) 2026 T3 Tools Inc. (full text in third_party/t3-code/LICENSE); modified: a Chrome per profile behind the
 // CDP driver instead of Playwright contexts, and OpenMausBot's idle close, caps and person/bot control rules.
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readdirSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { scrubHeldSecrets } from "../../shared/redact.ts";
@@ -58,6 +58,7 @@ export const BROWSER_STARTING = "The browser is still starting (this computer is
 const SERVER_TAB_LIMIT = 32;
 const PROFILE_TAB_LIMIT = 8;
 const MAX_PROFILE_SCREENSHOTS = 50;
+const MAX_PROFILE_JSON_FILES = 30;
 const MAX_CLOSED_TEMP_PROFILES = 32;
 
 export interface BrowserServiceOptions {
@@ -651,6 +652,7 @@ export class BrowserService {
       health: (tab) => this.#health(profile, tab, botId),
       secretOnPage: (tab) => this.#holds.refuses(profile.session, async () => tab.page.url(), tab.page.targetId),
       saveScreenshot: (data, pageUrl) => this.#saveScreenshot(profile, data, pageUrl),
+      saveJson: (data, pageUrl, label) => this.#saveJson(profile, data, pageUrl, label, botId),
       downloads: () => run.browser.downloads?.list() ?? [],
       personHolds: () => run.opened.personControl?.holding() ?? false,
     };
@@ -662,6 +664,35 @@ export class BrowserService {
     const line = pageHealthLine(await tab.page.takeVisibleHealth(), { pageUrl: tab.page.url(), loaderId: tab.page.lifecycle.loaderId, shown }, botId);
     const gate = this.#options.egressNotice?.(profile.key) ?? null;
     return [line, gate].filter(Boolean).join(" ") || null;
+  }
+
+  #saveJson(profile: ProfileState, data: string, pageUrl: string, label: string, botId?: string): string {
+    const safeBot = botId && /^[A-Za-z0-9_-]{1,80}$/u.test(botId) ? join(this.#options.dataDir, "workspaces", botId) : null;
+    const folder = safeBot && existsSync(safeBot)
+      ? join(safeBot, ".browser-json")
+      : join(profile.downloadDir, "json");
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
+    let host = "page";
+    try { host = new URL(pageUrl).hostname.replace(/[^a-z0-9]+/giu, "-").slice(0, 36) || "page"; } catch {}
+    const safeLabel = label.replace(/[^a-z0-9_-]+/giu, "-").slice(0, 24) || "data";
+    const file = join(folder, `browser-json-${host}-${safeLabel}-${Date.now().toString(36)}.json`);
+    writeFileSync(file, scrubHeldSecrets(data, botId), { encoding: "utf8", mode: 0o600 });
+    this.#pruneJsonFiles(folder);
+    return file;
+  }
+
+  #pruneJsonFiles(folder: string): void {
+    try {
+      const names = readdirSync(folder).filter((name) => name.startsWith("browser-json-") && name.endsWith(".json"));
+      if (names.length <= MAX_PROFILE_JSON_FILES) return;
+      const entries = names.map((name) => {
+        const file = join(folder, name);
+        try { return { file, mtimeMs: statSync(file).mtimeMs }; } catch { return { file, mtimeMs: 0 }; }
+      }).sort((a, b) => a.mtimeMs - b.mtimeMs);
+      for (const stale of entries.slice(0, entries.length - MAX_PROFILE_JSON_FILES)) {
+        try { unlinkSync(stale.file); } catch {}
+      }
+    } catch {}
   }
 
   #saveScreenshot(profile: ProfileState, data: Buffer, pageUrl: string): string {

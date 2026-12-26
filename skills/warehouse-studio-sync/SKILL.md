@@ -10,10 +10,10 @@ Giao diện 3 tab Kho Vận đọc và lưu dữ liệu trực tiếp tại `mem
 
 ## Quy tắc Đọc JSON Siêu Tiết Kiệm Token (BẮT BUỘC — Cấm lật trang chụp `snapshot`)
 
-1. **Ưu tiên số 1 — Hứng JSON API gốc của sàn hoặc gọi `fetch` JSON ngay trong tab đang đăng nhập:**
-   - Ngay khi mở trang Quản lý Sản phẩm / Đơn hàng / Trả hàng trên Shopee Seller Center hoặc TikTok Shop Seller Center, chạy `node "<skillDir>/scripts/warehouse-studio.mjs" browser-hook` để lấy mã JS rồi truyền vào `agent_browser_eval` với `{ "world": "page" }`.
-   - Sau khi trang tải (hoặc reload nhẹ / đổi bộ lọc), chỉ cần gọi `agent_browser_eval` (`world: "page"`): `window.__BMB_DRAIN__("")` để lấy thẳng mảng **JSON gốc** (100–200 SKU/đơn mỗi lượt) hoặc `window.__BMB_DOM_JSON__(150)` để đọc bảng dạng JSON rút gọn — **TUYỆT ĐỐI KHÔNG** bấm lật từng trang kèm `agent_browser_snapshot`.
-   - Nếu API danh sách có phân trang (`page_no` / `cursor`), dùng `window.__BMB_FETCH_JSON__(url)` trong 1 vòng lặp `agent_browser_eval` để gom toàn bộ các trang JSON trong vài giây.
+1. **Ưu tiên số 1 — Dùng công cụ lõi `agent_browser_json` (bắt JSON mạng thụ động 0 token, không cần bơm hook):**
+   - Mở trang Quản lý Sản phẩm / Đơn hàng / Trả hàng trên Shopee Seller Center hoặc TikTok Shop Seller Center bằng `agent_browser_open({ url, noSnapshot: true })`.
+   - Gọi `agent_browser_json({ source: "network", action: "list" })` để xem danh sách gói JSON API gốc của sàn đã tự động bắt được, rồi gọi `action: "read"` (hoặc `action: "save"` để lưu thẳng nguyên gói JSON lớn ra tệp `.json` cho Node/Python xử lý với **0 token mỗi dòng**). **TUYỆT ĐỐI KHÔNG** bấm lật từng trang kèm `agent_browser_snapshot`.
+   - *(Dự phòng nếu cần gọi phân trang trực tiếp: `node "<skillDir>/scripts/warehouse-studio.mjs" browser-hook` + `agent_browser_eval` `world: "page"`).*
 2. **Ưu tiên số 2 — Với gian hàng lớn (> 200 SKU hoặc > 200 đơn):**
    - Bấm nút **Xuất file Excel / CSV** chính thức trên Seller Center, sau đó chạy lệnh `import-csv` của `warehouse-studio.mjs` để nạp toàn bộ hàng nghìn mã vào bảng trong `< 1 giây` (tốn **0 token AI**).
 3. **Ghi hàng loạt bằng 1 lệnh duy nhất (`batch-json`):**
