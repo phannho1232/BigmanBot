@@ -287,6 +287,13 @@ export function PluginsPanel({ paged = false }: { paged?: boolean } = {}) {
     const syncVnSites = () => setSignedInDomains((prev) => [...new Set([...prev, ...readConnectedVietnamSites()])]);
     syncVnSites();
     api("/api/vietnam-payments").then((res) => { if (alive && res && typeof res === "object") setVnPayments(res); }).catch(() => {});
+    api("/api/apizalo").then((res) => {
+      if (alive && res && typeof res === "object") {
+        setApiZalo(res);
+        setApiZaloWebhookUrl(typeof res.webhookUrl === "string" ? res.webhookUrl : "");
+        setApiZaloPollEnabled(res.pollingEnabled !== false);
+      }
+    }).catch(() => {});
     if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
       window.addEventListener(VN_BROWSER_SITES_EVENT, syncVnSites);
     }
@@ -379,6 +386,23 @@ export function PluginsPanel({ paged = false }: { paged?: boolean } = {}) {
     setSuggestedSlots((slots) => (slots[app.id] ?? null) === slot ? slots : { ...slots, [app.id]: slot })])) as Partial<Record<HostedMcpAppId, (slot: HTMLElement | null) => void>>, []);
   // Last of the state, so tests that seed state by call order keep their indices.
   const [icloudConnected, setICloudConnected] = useState<boolean | null>(null);
+  const [apiZalo, setApiZalo] = useState<{
+    connected: boolean;
+    baseUrl?: string;
+    apiKeyMasked?: string;
+    webhookUrl?: string;
+    webhookReceiverPath?: string;
+    pollingEnabled?: boolean;
+    pollIntervalMs?: number;
+    lastPollAt?: number | null;
+    lastError?: string | null;
+    lastIncomingCount?: number;
+    accounts?: Array<{ id: string; name: string; phone: string; isOnline: boolean }>;
+  } | null>(null);
+  const [apiZaloKey, setApiZaloKey] = useState("");
+  const [apiZaloWebhookUrl, setApiZaloWebhookUrl] = useState("");
+  const [apiZaloPollEnabled, setApiZaloPollEnabled] = useState(true);
+  const [apiZaloNotice, setApiZaloNotice] = useState<string | null>(null);
 
   const openConnectUrl = async (url: string) => {
     if (opening.current) return;
@@ -492,7 +516,7 @@ export function PluginsPanel({ paged = false }: { paged?: boolean } = {}) {
     .map((card, index) => ({ card, index }))
     .sort((a, b) => Number(isConnected(b.card.slug)) - Number(isConnected(a.card.slug)) || a.index - b.index)
     .map(({ card }) => card), [listing, matching, isConnected, activeApp]);
-  const isVnAppConnected = (app: VietnamBrowserApp) => (app.slug === "vn-vietqr" && Boolean(vnPayments?.vietqr?.connected)) || (app.slug === "vn-sepay" && Boolean(vnPayments?.sepay?.connected)) || isVietnamAppConnected(app, signedInDomains);
+  const isVnAppConnected = (app: VietnamBrowserApp) => (app.slug === "vn-vietqr" && Boolean(vnPayments?.vietqr?.connected)) || (app.slug === "vn-sepay" && Boolean(vnPayments?.sepay?.connected)) || (app.slug === "vn-apizalo" && Boolean(apiZalo?.connected)) || isVietnamAppConnected(app, signedInDomains);
   const matchingVietnamApps = vnBrowserReady ? VIETNAM_BROWSER_APPS.filter((app) => (listing === "connected" ? isVnAppConnected(app) : true) && (category === null || (app.categories ?? []).includes(category)) && (!search || `${app.label} ${app.slug} ${app.blurb} ${app.domain}`.toLowerCase().includes(search.toLowerCase().trim()))) : [];
   const connectedVnApps = vnBrowserReady ? VIETNAM_BROWSER_APPS.filter((app) => isVnAppConnected(app)) : [];
   const connectedVnCount = connectedVnApps.length;
@@ -900,11 +924,14 @@ export function PluginsPanel({ paged = false }: { paged?: boolean } = {}) {
     const signedIn = isVnAppConnected(app);
     const chromeSignedIn = isVietnamAppConnected(app, signedInDomains);
     const isPaymentApiApp = app.slug === "vn-vietqr" || app.slug === "vn-sepay";
+    const isApiZaloApp = app.slug === "vn-apizalo";
     const apiConnected = app.slug === "vn-vietqr"
       ? Boolean(vnPayments?.vietqr?.connected)
       : app.slug === "vn-sepay"
         ? Boolean(vnPayments?.sepay?.connected)
-        : false;
+        : isApiZaloApp
+          ? Boolean(apiZalo?.connected)
+          : false;
     const apiLabel = app.slug === "vn-vietqr"
       ? (vnPayments?.vietqr?.accountLabel ?? "VietQR NAPAS 247")
       : (vnPayments?.sepay?.accountLabel ?? "SePay API");
@@ -941,24 +968,35 @@ export function PluginsPanel({ paged = false }: { paged?: boolean } = {}) {
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
-            {(app.slug === "vn-vietqr" || (app.slug === "vn-sepay" && !apiConnected)) && (
+            {(app.slug === "vn-vietqr" || (app.slug === "vn-sepay" && !apiConnected) || isApiZaloApp) && (
               <button
                 type="button"
                 onClick={() => {
                   setVnFormError(null);
-                  setVnFormSlug((cur) => (cur === app.slug ? null : app.slug));
+                  setApiZaloNotice(null);
+                  const opening = vnFormSlug !== app.slug;
+                  setVnFormSlug(opening ? app.slug : null);
+                  if (opening && isApiZaloApp && !apiConnected) {
+                    openExternalLink(apiZalo?.baseUrl || "https://apizalo.com");
+                  }
                 }}
                 className="inline-flex h-7 shrink-0 items-center justify-center rounded-full bg-accent px-3 text-[13px] font-medium leading-5 text-accent-ink transition-opacity hover:opacity-90"
               >
-                {vnFormSlug === app.slug ? "Đóng" : (app.slug === "vn-vietqr" && apiConnected ? "+ Thêm TK" : "Kết nối API")}
+                {vnFormSlug === app.slug
+                  ? "Đóng"
+                  : app.slug === "vn-vietqr" && apiConnected
+                    ? "+ Thêm TK"
+                    : isApiZaloApp && apiConnected
+                      ? "Cấu hình"
+                      : "Kết nối API"}
               </button>
             )}
             <button
               type="button"
-              onClick={openInBotBrowser}
+              onClick={isApiZaloApp ? () => openExternalLink(apiZalo?.baseUrl || "https://apizalo.com") : openInBotBrowser}
               className="inline-flex h-7 min-w-[64px] shrink-0 items-center justify-center gap-2 rounded-full bg-control/80 px-3 text-[13px] font-medium leading-5 text-ink transition-colors hover:bg-raised-hover"
             >
-              {isPaymentApiApp ? "Mở Chrome" : signedIn ? "Mở" : t("connectors.action.connect")}
+              {isApiZaloApp ? "Mở apizalo.com" : isPaymentApiApp ? "Mở Chrome" : signedIn ? "Mở" : t("connectors.action.connect")}
             </button>
           </div>
         </div>
@@ -1018,12 +1056,65 @@ export function PluginsPanel({ paged = false }: { paged?: boolean } = {}) {
             </div>
           </div>
         )}
-        {vnFormSlug === app.slug && (app.slug === "vn-vietqr" || !apiConnected) && (
+        {isApiZaloApp && apiConnected && (
+          <div className="mt-1.5 space-y-1 ps-[52px] text-[12px] leading-5">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <Check size={12} className="shrink-0 text-success" />
+              <span className="min-w-0 truncate text-ink">
+                {apiZalo?.apiKeyMasked || "ApiZalo"}
+                <span className="text-ink-secondary">
+                  {" "}· {apiZalo?.accounts?.filter((acc) => acc.isOnline).length ?? 0}/{apiZalo?.accounts?.length ?? 0} nick online
+                  {apiZalo?.pollingEnabled !== false ? " · Polling 60s" : " · Polling tắt"}
+                </span>
+              </span>
+              <button
+                type="button"
+                disabled={vnBusySlug === app.slug}
+                onClick={() => {
+                  setVnBusySlug(app.slug);
+                  setApiZaloNotice(null);
+                  void api("/api/apizalo/poll", { method: "POST" })
+                    .then((res) => {
+                      if (res?.status) setApiZalo(res.status);
+                      setApiZaloNotice(`Đã kiểm tra tin mới: +${Array.isArray(res?.added) ? res.added.length : 0} tin.`);
+                    })
+                    .catch((err) => setVnFormError(err?.message || "Không thể kiểm tra tin mới."))
+                    .finally(() => setVnBusySlug(null));
+                }}
+                className="ms-auto shrink-0 rounded-full px-2 text-[12px] font-medium leading-5 text-accent transition-colors hover:bg-accent/10 disabled:opacity-40"
+              >
+                Kiểm tra tin
+              </button>
+              <button
+                type="button"
+                disabled={vnBusySlug === app.slug}
+                onClick={() => {
+                  setVnBusySlug(app.slug);
+                  void api("/api/apizalo", { method: "DELETE" })
+                    .then((res) => {
+                      setApiZalo(res);
+                      setApiZaloKey("");
+                      setApiZaloWebhookUrl("");
+                      setApiZaloNotice(null);
+                    })
+                    .finally(() => setVnBusySlug(null));
+                }}
+                className="shrink-0 rounded-full px-2 text-[12px] font-medium leading-5 text-ink-secondary transition-colors hover:bg-danger/10 hover:text-danger disabled:opacity-40"
+              >
+                {t("connectors.disconnect")}
+              </button>
+            </div>
+            {apiZalo?.lastError && <div className="text-danger">{apiZalo.lastError}</div>}
+            {apiZaloNotice && <div className="text-success">{apiZaloNotice}</div>}
+          </div>
+        )}
+        {vnFormSlug === app.slug && (app.slug === "vn-vietqr" || isApiZaloApp || !apiConnected) && (
           <form
             className="mt-2 flex flex-col gap-2 ps-[52px]"
             onSubmit={(event) => {
               event.preventDefault();
               setVnFormError(null);
+              setApiZaloNotice(null);
               setVnBusySlug(app.slug);
               const req = app.slug === "vn-vietqr"
                 ? api("/api/vietnam-payments/vietqr", {
@@ -1034,16 +1125,48 @@ export function PluginsPanel({ paged = false }: { paged?: boolean } = {}) {
                       accountName: vietQrAccountName,
                     }),
                   })
-                : api("/api/vietnam-payments/sepay", {
-                    method: "POST",
-                    body: JSON.stringify({ apiToken: sePayToken }),
-                  });
+                : isApiZaloApp
+                  ? (apiZaloKey.trim() || !apiConnected
+                    ? api("/api/apizalo/connect", {
+                        method: "POST",
+                        body: JSON.stringify({
+                          baseUrl: apiZalo?.baseUrl || "https://apizalo.com",
+                          apiKey: apiZaloKey,
+                          webhookUrl: apiZaloWebhookUrl,
+                          pollingEnabled: apiZaloPollEnabled,
+                        }),
+                      })
+                    : apiZaloWebhookUrl.trim() !== (apiZalo?.webhookUrl ?? "").trim()
+                      ? api("/api/apizalo/webhook", {
+                          method: "POST",
+                          body: JSON.stringify({
+                            webhookUrl: apiZaloWebhookUrl,
+                            syncRemote: true,
+                          }),
+                        }).then(() => api("/api/apizalo/polling", {
+                          method: "PATCH",
+                          body: JSON.stringify({ enabled: apiZaloPollEnabled }),
+                        }))
+                      : api("/api/apizalo/polling", {
+                          method: "PATCH",
+                          body: JSON.stringify({ enabled: apiZaloPollEnabled }),
+                        }))
+                  : api("/api/vietnam-payments/sepay", {
+                      method: "POST",
+                      body: JSON.stringify({ apiToken: sePayToken }),
+                    });
               void req
                 .then((res) => {
-                  setVnPayments(res);
+                  if (isApiZaloApp) {
+                    setApiZalo(res);
+                    setApiZaloKey("");
+                    setApiZaloNotice("Đã lưu cấu hình ApiZalo.");
+                  } else {
+                    setVnPayments(res);
+                    setVietQrAccountNo("");
+                    setSePayToken("");
+                  }
                   setVnFormSlug(null);
-                  setVietQrAccountNo("");
-                  setSePayToken("");
                 })
                 .catch((err) => setVnFormError(err?.message || "Không thể kết nối."))
                 .finally(() => setVnBusySlug(null));
@@ -1099,6 +1222,57 @@ export function PluginsPanel({ paged = false }: { paged?: boolean } = {}) {
                 >
                   {vnBusySlug === app.slug ? "Đang kiểm tra…" : "Xác thực & Lưu"}
                 </button>
+              </div>
+            ) : isApiZaloApp ? (
+              <div className="flex flex-col gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <input
+                    type="password"
+                    value={apiZaloKey}
+                    onChange={(e) => setApiZaloKey(e.target.value)}
+                    placeholder={apiConnected ? "Để trống để giữ API Key cũ, hoặc dán key mới (za_...)" : "Dán ApiZalo API Key (za_...) lấy từ apizalo.com"}
+                    className="h-8 min-w-[220px] flex-1 rounded-lg bg-inset px-2.5 text-[12px] text-ink placeholder:text-ink-secondary focus:outline-none focus:ring-1 focus:ring-accent"
+                  />
+                  <button
+                    type="submit"
+                    disabled={vnBusySlug === app.slug || (!apiConnected && !apiZaloKey.trim())}
+                    className="inline-flex h-8 shrink-0 items-center rounded-lg bg-accent px-3 text-[12px] font-medium text-accent-ink disabled:opacity-40"
+                  >
+                    {vnBusySlug === app.slug ? "Đang xác thực…" : "Lưu & Kết nối"}
+                  </button>
+                </div>
+                <input
+                  type="url"
+                  value={apiZaloWebhookUrl}
+                  onChange={(e) => setApiZaloWebhookUrl(e.target.value)}
+                  placeholder="Webhook URL (tùy chọn, dùng khi có domain HTTPS hoặc tunnel)"
+                  className="h-8 w-full rounded-lg bg-inset px-2.5 text-[12px] text-ink placeholder:text-ink-secondary focus:outline-none focus:ring-1 focus:ring-accent"
+                />
+                {apiZalo?.webhookReceiverPath && (
+                  <div className="flex items-center gap-1.5 text-[11px] text-ink-secondary">
+                    <span className="truncate font-mono">Đường dẫn nhận postback: {apiZalo.webhookReceiverPath}</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const origin = typeof window !== "undefined" ? window.location.origin : "";
+                        void navigator.clipboard?.writeText(`${origin}${apiZalo.webhookReceiverPath}`);
+                        setApiZaloNotice("Đã copy URL nhận webhook.");
+                      }}
+                      className="shrink-0 rounded px-1.5 py-0.5 text-accent hover:bg-accent/10"
+                    >
+                      Copy
+                    </button>
+                  </div>
+                )}
+                <label className="flex items-center gap-2 text-[12px] text-ink-secondary">
+                  <input
+                    type="checkbox"
+                    checked={apiZaloPollEnabled}
+                    onChange={(e) => setApiZaloPollEnabled(e.target.checked)}
+                    className="size-3.5 accent-accent"
+                  />
+                  Tự động polling kiểm tra tin nhắn mới mỗi phút (60 giây) khi chạy app local/.exe
+                </label>
               </div>
             ) : (
               <div className="flex items-center gap-1.5">
