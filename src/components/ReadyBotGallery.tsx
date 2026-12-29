@@ -28,11 +28,12 @@ const CATEGORY_KEYS: Record<ReadyBotCategory, LocaleKey> = {
   design: "readyBots.category.design", sales: "readyBots.category.sales", personal: "readyBots.category.personal",
 };
 
-export function ReadyBotGallery({ search, onDialog, onAdded }: {
+export function ReadyBotGallery({ search, onDialog, onAdded, priceFilter = "all" }: {
   search: string;
   /** The New bot dialog is open over Templates, so Templates must leave its keys alone. */
   onDialog: (open: boolean) => void;
   onAdded: (bot: Bot) => void;
+  priceFilter?: "all" | "paid" | "free";
 }) {
   const [category, setCategory] = useState<ReadyBotCategory | null>(null);
   const store = useStoreRef();
@@ -93,19 +94,22 @@ export function ReadyBotGallery({ search, onDialog, onAdded }: {
   const builtinIds = new Set(READY_BOTS.map((b) => b.id));
   const remoteBotIds = new Set(botEntries.map((b) => b.id));
   const hasSeededBuiltins = botEntries.filter((b) => builtinIds.has(b.id)).length >= 10;
-  const visible = READY_BOTS.filter(
+  const visible = priceFilter === "paid" ? [] : READY_BOTS.filter(
     (bot) =>
       !remoteBotIds.has(bot.id) &&
       (!hasSeededBuiltins || NEW_BUILTIN_IDS.has(bot.id)) &&
       (!category || bot.category === category) &&
       matchesReadyBot(bot, search)
   );
-  const visibleRemote = botEntries.filter(
-    (entry) =>
-      (!category || entry.category === category) &&
-      matchesReadyBot(toReadyBot(entry, null), search)
-  );
-  if (search.trim() && visible.length === 0 && visibleRemote.length === 0) return null;
+  const visibleRemote = botEntries
+    .filter(
+      (entry) =>
+        (priceFilter === "all" || (priceFilter === "paid" ? entry.isPaid : !entry.isPaid)) &&
+        (!category || entry.category === category) &&
+        matchesReadyBot(toReadyBot(entry, null), search)
+    )
+    .sort((a, b) => Number(Boolean(b.isPaid)) - Number(Boolean(a.isPaid)) || a.sortOrder - b.sortOrder);
+  if (visible.length === 0 && visibleRemote.length === 0 && (search.trim() || priceFilter !== "all")) return null;
   return <section className="mb-8" aria-labelledby="ready-bots-title">
     <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
       <h3 id="ready-bots-title" className="text-[12px] font-medium text-ink-secondary">{t("readyBots.title")}</h3>
@@ -120,26 +124,6 @@ export function ReadyBotGallery({ search, onDialog, onAdded }: {
       </button>)}
     </div>
     <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
-      {visible.map((bot) => { const copy = readyBotCopy(bot), partner = bot.partner ? readyBot(bot.partner) : undefined; return <article key={bot.id} data-ready-bot={bot.id} className="flex flex-col rounded-2xl border border-hairline/40 bg-card p-4">
-        <div className="flex items-center gap-3">
-          <BotAvatar bot={{ color: bot.look.color, mascotBody: bot.look.mascotBody, name: bot.name }} size={40} animated={false} label={bot.name} />
-          <div className="min-w-0 flex-1">
-            <h4 className="truncate text-[14px] font-medium text-ink">{bot.name}</h4>
-            <p className="truncate text-[12px] text-ink-secondary">{copy.title} · {t(CATEGORY_KEYS[bot.category])}</p>
-          </div>
-          <button type="button" onClick={() => open(bot.id)} aria-label={t("readyBots.addAria", { name: bot.name, title: copy.title })}
-            className="flex h-8 shrink-0 items-center gap-1 rounded-full bg-raised px-3 text-[13px] font-medium text-ink hover:bg-raised-hover focus-visible:outline-2 focus-visible:outline-accent">
-            <Plus size={14} aria-hidden="true" />{t("readyBots.add")}
-          </button>
-        </div>
-        <p className="mt-3 text-[13px] leading-[1.45] text-ink-secondary">{copy.description}</p>
-        <p className="mt-2 text-[12px] italic text-ink-tertiary">{t("readyBots.try", { prompt: copy.tryAsking })}</p>
-        {(bot.apps.length > 0 || bot.routines?.length || partner) && <p className="mt-auto pt-2 text-[12px] text-ink-tertiary">
-          {[bot.apps.length > 0 && t("readyBots.worksWith", { apps: bot.apps.map((app) => APP_LABELS[app] ?? app).join(", ") }),
-            bot.routines?.length && t("readyBots.pausedRoutine"),
-            partner && t("readyBots.pairsWith", { name: partner.name, title: readyBotCopy(partner).title })].filter(Boolean).join(" · ")}
-        </p>}
-      </article>; })}
       {visibleRemote.map((entry) => {
         const isUnlocked = !entry.isPaid || unlockedIds.has(entry.id);
         const isBusy = busyRemoteId === entry.id;
@@ -199,6 +183,26 @@ export function ReadyBotGallery({ search, onDialog, onAdded }: {
           </article>
         );
       })}
+      {visible.map((bot) => { const copy = readyBotCopy(bot), partner = bot.partner ? readyBot(bot.partner) : undefined; return <article key={bot.id} data-ready-bot={bot.id} className="flex flex-col rounded-2xl border border-hairline/40 bg-card p-4">
+        <div className="flex items-center gap-3">
+          <BotAvatar bot={{ color: bot.look.color, mascotBody: bot.look.mascotBody, name: bot.name }} size={40} animated={false} label={bot.name} />
+          <div className="min-w-0 flex-1">
+            <h4 className="truncate text-[14px] font-medium text-ink">{bot.name}</h4>
+            <p className="truncate text-[12px] text-ink-secondary">{copy.title} · {t(CATEGORY_KEYS[bot.category])}</p>
+          </div>
+          <button type="button" onClick={() => open(bot.id)} aria-label={t("readyBots.addAria", { name: bot.name, title: copy.title })}
+            className="flex h-8 shrink-0 items-center gap-1 rounded-full bg-raised px-3 text-[13px] font-medium text-ink hover:bg-raised-hover focus-visible:outline-2 focus-visible:outline-accent">
+            <Plus size={14} aria-hidden="true" />{t("readyBots.add")}
+          </button>
+        </div>
+        <p className="mt-3 text-[13px] leading-[1.45] text-ink-secondary">{copy.description}</p>
+        <p className="mt-2 text-[12px] italic text-ink-tertiary">{t("readyBots.try", { prompt: copy.tryAsking })}</p>
+        {(bot.apps.length > 0 || bot.routines?.length || partner) && <p className="mt-auto pt-2 text-[12px] text-ink-tertiary">
+          {[bot.apps.length > 0 && t("readyBots.worksWith", { apps: bot.apps.map((app) => APP_LABELS[app] ?? app).join(", ") }),
+            bot.routines?.length && t("readyBots.pausedRoutine"),
+            partner && t("readyBots.pairsWith", { name: partner.name, title: readyBotCopy(partner).title })].filter(Boolean).join(" · ")}
+        </p>}
+      </article>; })}
     </div>
     {adding && createPortal(<NewBotDialog readyBotId={adding} onClose={() => open(null)} onCreated={(bot) => { onDialog(false); onAdded(bot); }} />, document.body)}
   </section>;
