@@ -10,7 +10,7 @@ import type { PackageDocument } from "../../shared/package-format";
 import type { TemplateDetails } from "../../shared/share-card";
 import type { Routine } from "@/lib/routines";
 import { api, type Bot, type Group } from "@/state/store";
-import { ArrowLeft, Check, ExternalLink, Loader2, Lock, LogOut, Plus, Search, UserCheck, Users, X } from "lucide-react";
+import { ArrowLeft, Check, ExternalLink, Loader2, Lock, LogOut, Plus, Search, UserCheck, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { catalogCopy, catalogFolderLink, catalogMatches, type TeamCatalog, type TeamCatalogEntry } from "@/lib/team-catalog";
@@ -24,6 +24,9 @@ import {
   type RemoteTemplateCatalogEntry,
 } from "@/lib/template-store";
 
+import type { MascotBodyId } from "../../shared/mascot-bodies";
+import type { MausColor } from "../../shared/wire";
+import { BotAvatar } from "./Avatar";
 import { ReadyBotGallery } from "./ReadyBotGallery";
 import { TeamCatalogCard } from "./TeamCatalogCard";
 import { OrgLibraryTab } from "./TeamLibraryPanelOrg";
@@ -113,10 +116,27 @@ type Pending =
   | { details: TemplateDetails; manifest: unknown; link?: undefined; org?: undefined }
   | { details: TemplateDetails; manifest?: undefined; link?: undefined; org: OrgLibraryPackage };
 
-function TeamGlyph() {
+const TEAM_AVATAR_COLORS: readonly MausColor[] = ["orange", "blue", "green", "purple", "coral", "teal", "yellow", "pink"];
+const TEAM_AVATAR_BODIES: readonly MascotBodyId[] = ["star", "shield", "hexagon", "diamond", "capsule", "squircle"];
+
+function DepartmentAvatarCluster({ seed = "team", count = 4, primaryColor }: { seed?: string; count?: number; primaryColor?: MausColor }) {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i += 1) hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+  const shown = Math.max(2, Math.min(4, count));
+  const items = Array.from({ length: shown }, (_, i) => {
+    const color = i === 0 && primaryColor
+      ? primaryColor
+      : TEAM_AVATAR_COLORS[(hash + i * 3) % TEAM_AVATAR_COLORS.length]!;
+    const body = TEAM_AVATAR_BODIES[(hash + i) % TEAM_AVATAR_BODIES.length]!;
+    return { color, body, name: `${seed}-${i}` };
+  });
   return (
-    <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-ink/[0.06] text-ink-secondary">
-      <Users size={20} />
+    <div className="grid size-11 shrink-0 grid-cols-2 place-items-center gap-0.5 rounded-xl border border-hairline/40 bg-ink/[0.04] p-1">
+      {items.map((bot, idx) => (
+        <div key={bot.name} className={shown === 2 ? "col-span-1 row-span-2 flex items-center" : idx === 2 && shown === 3 ? "col-span-2 flex justify-center" : ""}>
+          <BotAvatar bot={{ color: bot.color, mascotBody: bot.body, name: bot.name }} size={shown === 2 ? 19 : 16} animated={false} />
+        </div>
+      ))}
     </div>
   );
 }
@@ -142,6 +162,8 @@ export function TeamLibraryPanel({
   const [pending, setPending] = useState<Pending | null>(null);
   const [importing, setImporting] = useState(false);
   const [search, setSearch] = useState("");
+  const [kindFilter, setKindFilter] = useState<"all" | "bot" | "department">("all");
+  const [priceFilter, setPriceFilter] = useState<"all" | "paid" | "free">("all");
   const [error, setError] = useState("");
   const [nestedDialog, setNestedDialog] = useState(false);
   const [orgListing, setOrgListing] = useState<OrgLibraryListing | null>(null);
@@ -370,20 +392,25 @@ export function TeamLibraryPanel({
   );
   const hasSeededBuiltinDepts =
     departmentEntries.filter((d) => builtinTeamSlugs.has(toUpstreamTeamSlug(d.id))).length >= 3;
-  const visibleTeams = hasSeededBuiltinDepts
+  const visibleTeams = hasSeededBuiltinDepts || priceFilter === "paid" || kindFilter === "bot"
     ? []
     : (catalog?.teams ?? []).filter(
         (entry) =>
           !remoteDepartmentSlugs.has(entry.slug) &&
           (!normalizedSearch || catalogMatches(entry, normalizedSearch))
       );
-  const visibleRemoteDepartments = departmentEntries.filter(
-    (entry) =>
-      !normalizedSearch ||
-      `${entry.name} ${entry.title} ${entry.description} ${entry.apps.join(" ")}`
-        .toLowerCase()
-        .includes(normalizedSearch)
-  );
+  const visibleRemoteDepartments = kindFilter === "bot"
+    ? []
+    : departmentEntries
+        .filter(
+          (entry) =>
+            (priceFilter === "all" || (priceFilter === "paid" ? entry.isPaid : !entry.isPaid)) &&
+            (!normalizedSearch ||
+              `${entry.name} ${entry.title} ${entry.description} ${entry.apps.join(" ")}`
+                .toLowerCase()
+                .includes(normalizedSearch))
+        )
+        .sort((a, b) => Number(Boolean(b.isPaid)) - Number(Boolean(a.isPaid)) || a.sortOrder - b.sortOrder);
   const primary = "flex shrink-0 items-center justify-center gap-2 rounded-full bg-accent px-5 py-2.5 text-[14px] font-medium text-accent-ink hover:bg-accent/90 disabled:opacity-60";
 
   return createPortal(
@@ -494,8 +521,8 @@ export function TeamLibraryPanel({
           </>
         ) : (
           <>
-            <div className="px-6 pb-2 pt-3 sm:px-8">
-              <label className="flex h-9 w-full items-center gap-2.5 rounded-lg bg-inset px-3 sm:w-[320px]">
+            <div className="flex flex-wrap items-center gap-2 px-6 pb-2 pt-3 sm:px-8">
+              <label className="flex h-9 w-full items-center gap-2.5 rounded-lg bg-inset px-3 sm:w-[280px]">
                 <Search size={16} className="shrink-0 text-ink-secondary" />
                 <input
                   value={search}
@@ -505,6 +532,40 @@ export function TeamLibraryPanel({
                   className="min-w-0 flex-1 bg-transparent text-[13px] text-ink placeholder:text-ink-tertiary focus:outline-none"
                 />
               </label>
+              <div className="flex flex-wrap items-center gap-1 rounded-full bg-raised/70 p-0.5" role="group" aria-label={t("templates.filterKind")}>
+                {([
+                  ["all", t("templates.filterKindAll")],
+                  ["bot", t("templates.filterKindBot")],
+                  ["department", t("templates.filterKindDepartment")],
+                ] as const).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={kindFilter === value}
+                    onClick={() => setKindFilter(value)}
+                    className={`rounded-full px-3 py-1 text-[12px] font-medium transition-colors ${kindFilter === value ? "bg-ink text-panel" : "text-ink-secondary hover:text-ink"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-1 rounded-full bg-raised/70 p-0.5" role="group" aria-label={t("templates.filterPrice")}>
+                {([
+                  ["all", t("templates.filterPriceAll")],
+                  ["paid", t("templates.filterPricePaid")],
+                  ["free", t("templates.filterPriceFree")],
+                ] as const).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={priceFilter === value}
+                    onClick={() => setPriceFilter(value)}
+                    className={`rounded-full px-3 py-1 text-[12px] font-medium transition-colors ${priceFilter === value ? "bg-ink text-panel" : "text-ink-secondary hover:text-ink"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
             <div data-template-gallery className="min-h-0 flex-1 overflow-y-auto px-6 pb-7 pt-4 sm:px-8">
               {orgListing?.organization && (
@@ -520,7 +581,11 @@ export function TeamLibraryPanel({
                   />
                 </section>
               )}
-              <ReadyBotGallery search={search} onDialog={setNestedDialog} onAdded={onClose} />
+              {kindFilter !== "department" && (
+                <ReadyBotGallery search={search} priceFilter={priceFilter} onDialog={setNestedDialog} onAdded={onClose} />
+              )}
+              {kindFilter !== "bot" && (
+              <>
               <div className="mb-3 text-[12px] font-medium text-ink-tertiary">
                 {search ? t("templates.searchResults") : t("templates.communityTemplates")}
               </div>
@@ -542,7 +607,7 @@ export function TeamLibraryPanel({
                     const isUnlocked = !entry.isPaid || unlockedIds.has(entry.id);
                     return (
                       <article key={entry.id} className="flex min-h-[104px] items-center gap-3 border-b border-hairline/35 px-1 py-4">
-                        <TeamGlyph />
+                        <DepartmentAvatarCluster seed={entry.id} count={entry.membersCount} primaryColor={entry.look?.color} />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
                             <h3 className="truncate text-[13px] font-medium text-ink">{entry.name}</h3>
@@ -595,7 +660,7 @@ export function TeamLibraryPanel({
                     const copy = catalogCopy(entry);
                     return (
                       <article key={entry.slug} className="flex min-h-[104px] items-center gap-3 border-b border-hairline/35 px-1 py-4">
-                        <TeamGlyph />
+                        <DepartmentAvatarCluster seed={entry.slug} count={entry.members} />
                         <div className="min-w-0 flex-1">
                           <h3 className="truncate text-[13px] font-medium text-ink">{copy.name}</h3>
                           <p className="mt-0.5 truncate text-[13px] text-ink-secondary">{copy.outcome ?? copy.summary}</p>
@@ -626,6 +691,8 @@ export function TeamLibraryPanel({
                   <div className="text-[13px] font-medium text-ink">{t("templates.noneFound")}</div>
                   <div className="mt-1 text-[13px] text-ink-secondary">{t("templates.tryDifferentSearch")}</div>
                 </div>
+              )}
+              </>
               )}
             </div>
           </>
