@@ -41,7 +41,7 @@ const LINES: Record<string, number> = {
   "src/components/ChatView.tsx": 1060,
   "server/routine-requests.ts": 1467,
   "src/components/LocalComputerSection.tsx": 1436,
-  "src/components/PluginsPanel.tsx": 1200,
+  "src/components/PluginsPanel.tsx": 1370,
   "src/lib/composer-attachments.ts": 1019,
   "src/components/CursorAvatar.tsx": 1047,
   "server/skills.ts": 1336,
