@@ -1159,6 +1159,7 @@ export function PluginsPanel({ paged = false }: { paged?: boolean } = {}) {
                 .then((res) => {
                   if (isApiZaloApp) {
                     setApiZalo(res);
+                    setApiZaloWebhookUrl(res.webhookUrl ?? "");
                     setApiZaloKey("");
                     setApiZaloNotice("Đã lưu cấu hình ApiZalo.");
                   } else {

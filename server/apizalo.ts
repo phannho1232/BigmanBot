@@ -1,7 +1,6 @@
-import { randomBytes, timingSafeEqual } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { writeFileAtomic } from "./atomic.ts";
+import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { join } from "node:path";
+import { providerJson, readIntegration, writeIntegration } from "./integration-store.ts";
 import { DATA_DIR } from "./config.ts";
 import type { PromptPart } from "./system-prompt.ts";
 
@@ -32,6 +31,7 @@ export interface ApiZaloIncomingMessage {
 }
 
 interface StoredApiZaloConfig {
+  revision: string;
   baseUrl: string;
   apiKey: string;
   webhookUrl?: string;
@@ -69,26 +69,24 @@ function storagePath(customFile?: string): string {
 }
 
 function readStore(customFile?: string): Partial<StoredApiZaloConfig> {
-  const file = storagePath(customFile);
-  if (!existsSync(file)) return {};
-  try {
-    const parsed = JSON.parse(readFileSync(file, "utf8"));
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Partial<StoredApiZaloConfig>) : {};
-  } catch {
-    return {};
-  }
+  return readIntegration(storagePath(customFile));
 }
 
 function writeStore(next: Partial<StoredApiZaloConfig>, customFile?: string): void {
-  const file = storagePath(customFile);
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileAtomic(file, JSON.stringify(next, null, 2));
+  writeIntegration(storagePath(customFile), next);
 }
 
 function ensureWebhookSecret(store: Partial<StoredApiZaloConfig>): string {
   return typeof store.webhookSecret === "string" && store.webhookSecret.length >= 16
     ? store.webhookSecret
     : randomBytes(24).toString("hex");
+}
+
+const changed = { ok: false, status: 409, error: "Cấu hình ApiZalo đã thay đổi. Vui lòng tải lại." } as const;
+
+function allowedUrl(parsed: URL): boolean {
+  return !parsed.username && !parsed.password && (parsed.protocol === "https:" ||
+    (parsed.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname)));
 }
 
 function normalizeBaseUrl(raw: string | undefined): string | null {
@@ -99,7 +97,7 @@ function normalizeBaseUrl(raw: string | undefined): string | null {
   } catch {
     return null;
   }
-  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+  if (!allowedUrl(parsed)) return null;
   return parsed.origin;
 }
 
@@ -112,13 +110,12 @@ function normalizeWebhookUrl(raw: string | undefined): string | null {
   } catch {
     return null;
   }
-  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+  if (!allowedUrl(parsed)) return null;
   return parsed.href;
 }
 
 function maskApiKey(key: string): string {
-  if (key.length <= 10) return "••••";
-  return `${key.slice(0, 6)}••••${key.slice(-4)}`;
+  return key.length <= 10 ? "••••" : `••••${key.slice(-4)}`;
 }
 
 function normalizeAccount(raw: unknown): ApiZaloAccountSummary | null {
@@ -151,14 +148,22 @@ function mergeRecentMessages(
   existing: readonly ApiZaloIncomingMessage[],
   incoming: readonly ApiZaloIncomingMessage[],
 ): { messages: ApiZaloIncomingMessage[]; added: ApiZaloIncomingMessage[] } {
-  const seen = new Set(existing.map((item) => item.id));
+  const seen = [...existing];
   const added: ApiZaloIncomingMessage[] = [];
   for (const item of incoming) {
-    if (!item.id || seen.has(item.id)) continue;
-    seen.add(item.id);
+    if (!item.id || seen.some(other => other.zaloAccountId === item.zaloAccountId && other.id === item.id)) continue;
+    const match = seen.findIndex(other => other.source !== item.source &&
+      other.zaloAccountId === item.zaloAccountId && other.senderId === item.senderId &&
+      other.content === item.content && other.messageType === item.messageType &&
+      Date.parse(other.createdAt) === Date.parse(item.createdAt));
+    if (match >= 0) {
+      if (item.source === "poll") seen[match] = item;
+      continue;
+    }
+    seen.push(item);
     added.push(item);
   }
-  const combined = [...added, ...existing]
+  const combined = seen
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
     .slice(0, MAX_RECENT_MESSAGES);
   return { messages: combined, added };
@@ -180,7 +185,7 @@ export function getApiZaloStatus(customFile?: string, includeWebhookToken = true
     connected,
     baseUrl,
     ...(connected && store.apiKey ? { apiKeyMasked: maskApiKey(store.apiKey) } : {}),
-    webhookUrl: typeof store.webhookUrl === "string" ? store.webhookUrl : "",
+    webhookUrl: includeWebhookToken && typeof store.webhookUrl === "string" ? store.webhookUrl : "",
     webhookReceiverPath: includeWebhookToken ? path : "/api/apizalo/webhook-receiver",
     ...(includeWebhookToken ? { webhookToken: webhookSecret } : {}),
     pollingEnabled: store.pollingEnabled !== false,
@@ -208,26 +213,24 @@ export async function apiZaloFetch(
   if (!baseUrl) return { ok: false, status: 400, error: "Địa chỉ ApiZalo không hợp lệ." };
   try {
     const response = await fetch(`${baseUrl}${path}`, {
+      redirect: "error",
       method: init.method ?? "GET",
       headers: authHeaders(apiKey),
       ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
-    const data: any = await response.json().catch(() => null);
-    if (!response.ok) {
-      const msg = typeof data?.message === "string"
-        ? data.message
-        : typeof data?.error === "string"
-          ? data.error
-          : `ApiZalo trả về lỗi HTTP ${response.status}.`;
+    const data = await providerJson(response, apiKey);
+    if (!init.apiKey && readStore(customFile).revision !== store.revision) return changed;
+    if (!response.ok || !data || data.success === false) {
+      const msg = response.ok ? "Phản hồi ApiZalo không hợp lệ." : `ApiZalo trả về lỗi HTTP ${response.status}.`;
       return { ok: false, status: response.status >= 400 && response.status < 500 ? response.status : 502, error: msg };
     }
     return { ok: true, data };
-  } catch (err) {
+  } catch {
     return {
       ok: false,
       status: 502,
-      error: `Không kết nối được tới ${baseUrl}: ${err instanceof Error ? err.message : "lỗi mạng"}`,
+      error: `Không kết nối được tới ${baseUrl}.`,
     };
   }
 }
@@ -239,9 +242,21 @@ export async function connectApiZalo(
   const apiKey = input.apiKey.trim();
   if (!apiKey) return { ok: false, status: 400, error: "Vui lòng nhập API Key từ apizalo.com." };
   const baseUrl = normalizeBaseUrl(input.baseUrl);
-  if (!baseUrl) return { ok: false, status: 400, error: "URL máy chủ ApiZalo phải bắt đầu bằng https:// hoặc http://." };
-  const webhookUrl = normalizeWebhookUrl(input.webhookUrl);
+  if (!baseUrl) return { ok: false, status: 400, error: "Máy chủ ApiZalo cần HTTPS hoặc địa chỉ cục bộ." };
+  const initial = readStore(customFile);
+  const switching = Boolean(initial.apiKey && (initial.apiKey !== apiKey || initial.baseUrl !== baseUrl));
+  const webhookSecret = ensureWebhookSecret(switching ? {} : initial);
+  let webhookUrl = normalizeWebhookUrl(input.webhookUrl);
   if (webhookUrl === null) return { ok: false, status: 400, error: "Webhook URL không hợp lệ." };
+  if (webhookUrl && switching) {
+    const receiver = new URL(webhookUrl);
+    if (receiver.pathname === "/api/apizalo/webhook-receiver" && receiver.searchParams.get("token") === initial.webhookSecret) {
+      receiver.searchParams.set("token", webhookSecret);
+      webhookUrl = receiver.href;
+    } else if (webhookUrl === initial.webhookUrl) {
+      webhookUrl = "";
+    }
+  }
 
   const settingsRes = await apiZaloFetch("/api/v1/user/settings", { apiKey, baseUrl }, customFile);
   if (!settingsRes.ok) {
@@ -254,20 +269,22 @@ export async function connectApiZalo(
     ? accountsRes.data.accounts.map(normalizeAccount).filter((item: ApiZaloAccountSummary | null): item is ApiZaloAccountSummary => item !== null)
     : [];
 
-  let resolvedWebhookUrl = webhookUrl || (typeof settingsRes.data?.webhook_url === "string" ? settingsRes.data.webhook_url : "");
+  if (readStore(customFile).revision !== initial.revision) return changed;
+  const resolvedWebhookUrl = webhookUrl || normalizeWebhookUrl(typeof settingsRes.data?.webhook_url === "string" ? settingsRes.data.webhook_url : "") || "";
   if (webhookUrl) {
     const syncRes = await apiZaloFetch("/api/v1/user/webhook", { method: "POST", body: { webhook_url: webhookUrl }, apiKey, baseUrl }, customFile);
     if (!syncRes.ok) return { ok: false, status: syncRes.status, error: `API Key hợp lệ nhưng không cập nhật được Webhook URL: ${syncRes.error}` };
-    resolvedWebhookUrl = webhookUrl;
   }
 
   const prev = readStore(customFile);
+  if (prev.revision !== initial.revision) return changed;
   writeStore({
-    ...prev,
+    ...(!switching && prev.apiKey ? prev : {}),
+    revision: randomUUID(),
     baseUrl,
     apiKey,
     webhookUrl: resolvedWebhookUrl,
-    webhookSecret: ensureWebhookSecret(prev),
+    webhookSecret,
     pollingEnabled: input.pollingEnabled ?? prev.pollingEnabled ?? true,
     pollIntervalMs: prev.pollIntervalMs ?? APIZALO_POLL_INTERVAL_MS,
     lastError: null,
@@ -285,12 +302,16 @@ export async function updateApiZaloWebhook(
   const webhookUrl = normalizeWebhookUrl(input.webhookUrl);
   if (webhookUrl === null) return { ok: false, status: 400, error: "Webhook URL không hợp lệ." };
   const store = readStore(customFile);
-  if (input.syncRemote && store.apiKey) {
+  if (!store.apiKey) return changed;
+  if (input.syncRemote) {
     const syncRes = await apiZaloFetch("/api/v1/user/webhook", { method: "POST", body: { webhook_url: webhookUrl } }, customFile);
     if (!syncRes.ok) return { ok: false, status: syncRes.status, error: syncRes.error };
   }
+  const latest = readStore(customFile);
+  if (latest.revision !== store.revision) return changed;
   writeStore({
-    ...store,
+    ...latest,
+    revision: randomUUID(),
     webhookUrl,
     webhookSecret: ensureWebhookSecret(store),
     updatedAt: Date.now(),
@@ -302,6 +323,7 @@ export function setApiZaloPolling(enabled: boolean, customFile?: string): ApiZal
   const store = readStore(customFile);
   writeStore({
     ...store,
+    revision: randomUUID(),
     webhookSecret: ensureWebhookSecret(store),
     pollingEnabled: enabled,
     pollIntervalMs: store.pollIntervalMs ?? APIZALO_POLL_INTERVAL_MS,
@@ -315,7 +337,8 @@ export function disconnectApiZalo(customFile?: string): ApiZaloPublicStatus {
   writeStore({
     baseUrl: normalizeBaseUrl(store.baseUrl) ?? DEFAULT_APIZALO_BASE_URL,
     webhookUrl: "",
-    webhookSecret: ensureWebhookSecret(store),
+    revision: randomUUID(),
+    webhookSecret: ensureWebhookSecret({}),
     pollingEnabled: false,
     pollIntervalMs: APIZALO_POLL_INTERVAL_MS,
     accounts: [],
@@ -342,9 +365,7 @@ export async function pollApiZaloMessages(
   const res = await apiZaloFetch(`/api/v1/messages?${params.toString()}`, {}, customFile);
   const now = Date.now();
   const latest = readStore(customFile);
-  if (latest.apiKey?.trim() !== store.apiKey.trim()) {
-    return { ok: false, status: 409, error: "Cấu hình ApiZalo đã thay đổi trong lúc kiểm tra tin nhắn." };
-  }
+  if (latest.revision !== store.revision || latest.apiKey !== store.apiKey) return changed;
   if (!res.ok) {
     writeStore({ ...latest, lastPollAt: now, lastError: res.error, updatedAt: now }, customFile);
     return { ok: false, status: res.status, error: res.error };
@@ -355,13 +376,19 @@ export async function pollApiZaloMessages(
   for (const row of rows) {
     if (!row || typeof row !== "object") continue;
     const item = row as Record<string, unknown>;
-    const createdAt = typeof item.created_at === "string" ? item.created_at : new Date(now).toISOString();
-    const senderId = typeof item.sender_id === "string" ? item.sender_id : "";
+    const rawTime = item.created_at;
+    const date = typeof rawTime === "number" ? new Date(rawTime < 1e11 ? rawTime * 1000 : rawTime)
+      : new Date(typeof rawTime === "string" ? rawTime : now);
+    if (!Number.isFinite(date.getTime())) continue;
+    const createdAt = date.toISOString();
+    const senderId = String(item.sender_id ?? "");
     const content = typeof item.content === "string" ? item.content : "";
-    const rawId = item.id !== undefined && item.id !== null ? String(item.id) : `${senderId}-${createdAt}-${content.slice(0, 24)}`;
+    const account = String(item.zalo_account_id ?? "");
+    if (latest.accounts?.length && !latest.accounts.some(a => a.id === account)) continue;
+    const rawId = String(item.message_id ?? item.id ?? JSON.stringify([account, date.getTime(), senderId, content]));
     parsed.push({
       id: rawId,
-      zaloAccountId: typeof item.zalo_account_id === "string" ? item.zalo_account_id : "",
+      zaloAccountId: account,
       senderId,
       senderName: typeof item.sender_name === "string" ? item.sender_name : senderId,
       content,
@@ -373,7 +400,8 @@ export async function pollApiZaloMessages(
 
   const existing = Array.isArray(latest.recentMessages) ? latest.recentMessages : [];
   const { messages, added } = mergeRecentMessages(existing, parsed);
-  const newestAt = messages[0]?.createdAt ?? latest.lastMessageAt;
+  const newestAt = parsed.reduce<string | undefined>((cursor, item) =>
+    !cursor || Date.parse(item.createdAt) > Date.parse(cursor) ? item.createdAt : cursor, latest.lastMessageAt);
 
   writeStore({
     ...latest,
@@ -392,7 +420,7 @@ export async function pollApiZaloMessages(
 export function verifyApiZaloWebhookToken(supplied: string | undefined, customFile?: string): boolean {
   if (!supplied) return false;
   const store = readStore(customFile);
-  if (typeof store.webhookSecret !== "string" || !store.webhookSecret) return false;
+  if (!store.apiKey?.trim() || typeof store.webhookSecret !== "string" || !store.webhookSecret) return false;
   const a = Buffer.from(supplied);
   const b = Buffer.from(store.webhookSecret);
   return a.length === b.length && timingSafeEqual(a, b);
@@ -406,13 +434,20 @@ export function recordApiZaloWebhookPayload(
   if (!payload || typeof payload !== "object") return null;
   const root = payload as Record<string, unknown>;
   const data = root.data && typeof root.data === "object" ? (root.data as Record<string, unknown>) : {};
-  const ts = typeof root.timestamp === "number" ? root.timestamp : Date.now();
+  const store = readStore(customFile);
+  if (!store.apiKey?.trim() || (root.event && root.event !== "message.received")) return null;
+  const account = String(root.zalo_account_id ?? "");
+  const senderId = String(data.from_uid ?? "");
+  if (!senderId || !account || (store.accounts?.length && !store.accounts.some(a => a.id === account))) return null;
+  const timestamp = Number(root.timestamp ?? Date.now());
+  const ts = timestamp < 1e11 ? timestamp * 1000 : timestamp;
+  if (!Number.isFinite(new Date(ts).getTime())) return null;
   const createdAt = new Date(ts).toISOString();
-  const senderId = typeof data.from_uid === "string" ? data.from_uid : "";
   const content = typeof data.message === "string" ? data.message : "";
+  const providerId = data.message_id ?? data.msg_id ?? root.message_id ?? data.id;
   const message: ApiZaloIncomingMessage = {
-    id: `wh-${typeof root.zalo_account_id === "string" ? root.zalo_account_id : "zalo"}-${ts}-${senderId}`,
-    zaloAccountId: typeof root.zalo_account_id === "string" ? root.zalo_account_id : "",
+    id: String(providerId ?? JSON.stringify([account, ts, senderId, content])),
+    zaloAccountId: account,
     senderId,
     senderName: typeof data.from_name === "string" ? data.from_name : senderId,
     content,
@@ -420,12 +455,11 @@ export function recordApiZaloWebhookPayload(
     createdAt,
     source: "webhook",
   };
-  const store = readStore(customFile);
   const existing = Array.isArray(store.recentMessages) ? store.recentMessages : [];
   const { messages, added } = mergeRecentMessages(existing, [message]);
+  if (!added.length) return message;
   writeStore({
     ...store,
-    lastMessageAt: messages[0]?.createdAt ?? store.lastMessageAt,
     recentMessages: messages,
     updatedAt: Date.now(),
   }, customFile);
@@ -440,11 +474,14 @@ export function startApiZaloPolling(
   let running = false;
   const tick = async () => {
     if (running) return;
-    const store = readStore(options.customFile);
-    if (!store.apiKey?.trim() || store.pollingEnabled === false) return;
     running = true;
     try {
-      await pollApiZaloMessages(options.customFile, options.onNewMessages);
+      const store = readStore(options.customFile);
+      if (store.apiKey?.trim() && store.pollingEnabled !== false) {
+        await pollApiZaloMessages(options.customFile, options.onNewMessages);
+      }
+    } catch {
+      console.warn("ApiZalo polling failed. Check the integration configuration.");
     } finally {
       running = false;
     }
@@ -455,35 +492,26 @@ export function startApiZaloPolling(
 }
 
 export function apiZaloPromptPart(customFile?: string): PromptPart {
-  const store = readStore(customFile);
-  if (!store.apiKey?.trim()) {
-    return { id: "apizalo", label: "ApiZalo", text: "" };
-  }
-  const baseUrl = normalizeBaseUrl(store.baseUrl) ?? DEFAULT_APIZALO_BASE_URL;
-  const filePath = storagePath(customFile).replace(/\\/g, "/");
+  const offline = { id: "apizalo", label: "ApiZalo", text: "" };
+  let store: Partial<StoredApiZaloConfig>;
+  try { store = readStore(customFile); } catch { return offline; }
+  if (!store.apiKey?.trim()) return offline;
   const accountLines = Array.isArray(store.accounts) && store.accounts.length > 0
     ? store.accounts.map((acc) => `  - \`${acc.id}\` · **${acc.name}** (${acc.phone || "không rõ SĐT"}) — ${acc.isOnline ? "online" : "offline"}`).join("\n")
-    : "  - (Chưa tải danh sách tài khoản; gọi `GET /api/v1/zalo/accounts` để kiểm tra.)";
+    : "  - (Chưa tải danh sách tài khoản; gọi `GET /api/apizalo/accounts` để kiểm tra.)";
 
   return {
     id: "apizalo",
     label: "ApiZalo",
     text: [
       "\n\n## Kết nối ApiZalo (REST API)",
-      `- Người dùng ĐÃ KẾT NỐI **ApiZalo** tại \`${baseUrl}\`.`,
-      `- **TUYỆT ĐỐI KHÔNG** mở trình duyệt \`chat.zalo.me\` để chụp ảnh đọc tin khi người dùng yêu cầu gửi tin, đọc tin, tra cứu SĐT, kết bạn hoặc lấy danh sách bạn bè Zalo.`,
-      `- API Key được lưu sẵn tại \`${filePath}\` (trường \`apiKey\`). Khi cần gọi API, hãy đọc \`apiKey\` từ tệp đó và truyền header \`x-api-key: <apiKey>\` (hoặc \`Authorization: Bearer <apiKey>\`).`,
+      "- Dùng các thao tác máy chủ ApiZalo khi đã được cấp quyền. Không đọc tệp cấu hình, yêu cầu khóa hoặc mở chat.zalo.me. Nếu thiếu quyền, hãy báo cho người dùng.",
       "- Tài khoản Zalo hiện có:",
       accountLines,
-      "- Các endpoint chính:",
-      `  - Danh sách tài khoản: \`GET ${baseUrl}/api/v1/zalo/accounts\``,
-      `  - Gửi tin nhắn: \`POST ${baseUrl}/api/v1/messages/send\` body JSON \`{ "zalo_account_id", "phone", "message", "images": [], "action": "make_friend" }\``,
-      `  - Đọc tin nhắn đến/đi: \`GET ${baseUrl}/api/v1/messages?direction=incoming&limit=50&since=<ISO_OR_MS>\``,
-      `  - Tìm Zalo theo SĐT: \`POST ${baseUrl}/api/v1/users/lookup\` body JSON \`{ "phone", "zalo_account_id" }\``,
-      `  - Gửi lời mời kết bạn: \`POST ${baseUrl}/api/v1/friends/add\` body JSON \`{ "phone", "zalo_account_id", "message" }\``,
-      `  - Danh sách bạn bè: \`GET ${baseUrl}/api/v1/friends/list?zalo_account_id=<ID>\``,
-      `  - Cấu hình Webhook: \`POST ${baseUrl}/api/v1/user/webhook\` body JSON \`{ "webhook_url" }\``,
-      "- Trên máy local, server đã bật polling kiểm tra tin nhắn mới mỗi 60 giây và lưu tin gần nhất trong trường `recentMessages` của tệp cấu hình trên.",
+      "- GET /api/apizalo/accounts, GET /api/apizalo/messages?direction=incoming&limit=50, GET /api/apizalo/friends/list",
+      "- POST /api/apizalo/users/lookup (phone, zalo_account_id)",
+      "- Chỉ khi người dùng yêu cầu gửi tin hoặc kết bạn: POST /api/apizalo/messages/send (zalo_account_id, phone, message) hoặc POST /api/apizalo/friends/add (phone, zalo_account_id, message).",
+      store.pollingEnabled === false ? "- Đã tắt kiểm tra tin nhắn tự động." : "- Tự động kiểm tra tin nhắn mỗi 60 giây.",
     ].join("\n"),
   };
 }

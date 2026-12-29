@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -10,6 +10,7 @@ import {
   pollApiZaloMessages,
   recordApiZaloWebhookPayload,
   setApiZaloPolling,
+  updateApiZaloWebhook,
   verifyApiZaloWebhookToken,
 } from "./apizalo.ts";
 
@@ -27,7 +28,87 @@ afterEach(() => {
   }
 });
 
+const delivery = {
+  zalo_account_id: "A", timestamp: 1780000000000,
+  data: { from_uid: "u1", message: "Hello" },
+};
+const row = {
+  id: "provider-1", zalo_account_id: "A", created_at: new Date(delivery.timestamp).toISOString(),
+  sender_id: "u1", content: "Hello",
+};
+
+async function setup(file: string) {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ success: true, accounts: [], data: [row] })));
+  expect((await connectApiZalo({ apiKey: "fake-account-A" }, file)).ok).toBe(true);
+}
+
 describe("apizalo integration", () => {
+  it("migrates plaintext once and refuses to overwrite ciphertext if its key is lost", () => {
+    const file = tempConfigFile();
+    writeFileSync(file, JSON.stringify({ apiKey: "old-private-key", pollingEnabled: false }));
+    expect(getApiZaloStatus(file).connected).toBe(true);
+    expect(apiZaloPromptPart(file).text).not.toContain("60");
+    const sealed = readFileSync(file, "utf8");
+    expect(sealed).not.toContain("old-private-key");
+    rmSync(file + ".key");
+    expect(() => disconnectApiZalo(file)).toThrow();
+    expect(apiZaloPromptPart(file).text).toBe("");
+    expect(readFileSync(file, "utf8")).toBe(sealed);
+  });
+
+  it("discards stale settings, connect and polling responses after disconnect", async () => {
+    const file = tempConfigFile();
+    await setup(file);
+    vi.stubGlobal("fetch", async () => Response.json({ data: [row] }));
+    const saves = [
+      updateApiZaloWebhook({ webhookUrl: "https://example.invalid", syncRemote: true }, file),
+      connectApiZalo({ apiKey: "fake-account-B" }, file),
+      pollApiZaloMessages(file),
+    ];
+    disconnectApiZalo(file);
+    for (const result of await Promise.all(saves)) expect(result).toMatchObject({ ok: false, status: 409 });
+    expect(getApiZaloStatus(file)).toMatchObject({ connected: false, recentMessages: [], webhookUrl: "" });
+  });
+
+  it("rotates the receiver and clears the previous account history and cursor on key changes", async () => {
+    const file = tempConfigFile();
+    await setup(file);
+    await pollApiZaloMessages(file);
+    const old = getApiZaloStatus(file);
+    expect(old.lastMessageAt).toBeTruthy();
+    const webhookUrl = "https://example.invalid" + old.webhookReceiverPath;
+    await connectApiZalo({ apiKey: "fake-account-B", webhookUrl }, file);
+    const status = getApiZaloStatus(file);
+    expect(status.webhookToken).not.toBe(old.webhookToken);
+    expect(status.webhookUrl).toBe("https://example.invalid" + status.webhookReceiverPath);
+    expect(verifyApiZaloWebhookToken(old.webhookToken, file)).toBe(false);
+    expect(status).toMatchObject({ recentMessages: [], lastMessageAt: null, lastPollAt: null });
+  });
+
+  it.each([true, false])("deduplicates equivalent webhook and poll events, webhook first=%s", async (first) => {
+    const file = tempConfigFile();
+    await setup(file);
+    const notify = vi.fn();
+    if (first) recordApiZaloWebhookPayload(delivery, file, notify);
+    await pollApiZaloMessages(file, notify);
+    recordApiZaloWebhookPayload(delivery, file, notify);
+    await pollApiZaloMessages(file, notify);
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(getApiZaloStatus(file).recentMessages).toHaveLength(1);
+    recordApiZaloWebhookPayload({ ...delivery, zalo_account_id: "B" }, file, notify);
+    expect(getApiZaloStatus(file).recentMessages).toHaveLength(2);
+  });
+
+  it("refuses external HTTP and keeps provider errors out of status", async () => {
+    const file = tempConfigFile();
+    const apiKey = "fake-account-secret";
+    const fetch = vi.fn(async () => Response.json({ error: apiKey }, { status: 403 }));
+    vi.stubGlobal("fetch", fetch);
+    expect((await connectApiZalo({ apiKey, baseUrl: "http://example.invalid" }, file)).ok).toBe(false);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(JSON.stringify(await connectApiZalo({ apiKey }, file))).not.toContain(apiKey);
+  });
+
   it("starts disconnected with a 60s polling interval and webhook receiver token", () => {
     const file = tempConfigFile();
     const status = getApiZaloStatus(file);
@@ -68,14 +149,17 @@ describe("apizalo integration", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.status.connected).toBe(true);
-    expect(result.status.apiKeyMasked).toBe("za_123••••3456");
+    expect(result.status.apiKeyMasked).toBe("••••3456");
     expect(result.status.webhookUrl).toBe("https://bot.example.com/hook");
     expect(result.status.accounts).toHaveLength(1);
     expect(result.status.accounts[0]?.isOnline).toBe(true);
     expect(calls).toContain("POST https://apizalo.com/api/v1/user/webhook");
 
     const prompt = apiZaloPromptPart(file).text;
-    expect(prompt).toContain("https://apizalo.com/api/v1/messages/send");
+    expect(prompt).toContain("/api/apizalo/messages/send");
+    expect(prompt).not.toContain(file.replaceAll("\\", "/"));
+    expect(prompt).not.toContain("apiKey");
+    expect(readFileSync(file, "utf8")).not.toContain("za_1234567890abcdef123456");
     expect(prompt).toContain("Shop Bigman");
   });
 
@@ -109,8 +193,9 @@ describe("apizalo integration", () => {
     expect(second.added).toHaveLength(0);
   });
 
-  it("verifies webhook token, records payload, toggles polling, and disconnects cleanly", () => {
+  it("verifies webhook token, records payload, toggles polling, and disconnects cleanly", async () => {
     const file = tempConfigFile();
+    await setup(file);
     const status = getApiZaloStatus(file);
     expect(verifyApiZaloWebhookToken(status.webhookToken, file)).toBe(true);
     expect(verifyApiZaloWebhookToken("wrong-token", file)).toBe(false);
@@ -128,5 +213,9 @@ describe("apizalo integration", () => {
     const disconnected = disconnectApiZalo(file);
     expect(disconnected.connected).toBe(false);
     expect(disconnected.recentMessages).toHaveLength(0);
+    expect(verifyApiZaloWebhookToken(status.webhookToken, file)).toBe(false);
+    expect(recordApiZaloWebhookPayload(delivery, file)).toBeNull();
+    expect(getApiZaloStatus(file).recentMessages).toEqual([]);
+    expect(disconnected.webhookToken).not.toBe(status.webhookToken);
   });
 });

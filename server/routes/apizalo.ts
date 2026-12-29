@@ -36,6 +36,10 @@ export async function handleApiZaloWebhookRequest(
     return true;
   }
   const body = await ctx.readBody(ctx.req, 128_000);
+  if (!verifyApiZaloWebhookToken(token, options.customFile)) {
+    ctx.json(ctx.res, 403, { error: "invalid webhook token" });
+    return true;
+  }
   const recorded = recordApiZaloWebhookPayload(body, options.customFile, options.onNewMessages);
   if (recorded) ctx.json(ctx.res, 200, { success: true, id: recorded.id });
   else ctx.json(ctx.res, 400, { error: "invalid webhook payload" });

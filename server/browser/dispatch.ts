@@ -524,12 +524,13 @@ export async function executeTool(context: ToolContext, call: ToolCall): Promise
         }
 
         const pageData = await tab.page.evaluate(
-          pageJsonExtractorExpression({ path: jsonPath, limit }),
-          { world: "page", timeoutMs: remaining(context) },
-        );
+          pageJsonExtractorExpression({ path: jsonPath, limit, save: action === "save" }),
+          { world: "page", timeoutMs: remaining(context), pageJsonSave: action === "save" },
+        ) as { data: unknown; bytes: number; truncated: boolean };
         if (action === "save") {
           if (!context.saveJson) return errorResult("Saving JSON files is not available on this browser backend.");
-          const raw = JSON.stringify(pageData ?? null, null, 2);
+          if (pageData.truncated) return errorResult("Page JSON extraction was incomplete. Select a smaller jsonPath.");
+          const raw = JSON.stringify(pageData.data);
           const savedPath = context.saveJson(raw, tab.page.url(), "page");
           return textResult(JSON.stringify({
             ok: true,
@@ -539,12 +540,12 @@ export async function executeTool(context: ToolContext, call: ToolCall): Promise
             path: savedPath,
           }));
         }
-        const compacted = compactJsonForTool(pageData, { limit, maxBytes });
+        const compacted = compactJsonForTool(pageData.data, { limit, maxBytes });
         const networkResponses = source === "auto" ? tab.page.networkJson.list({ limit: 10 }) : undefined;
         return textResult(JSON.stringify({
           source,
-          bytes: compacted.totalBytes,
-          truncated: compacted.truncated,
+          bytes: pageData.bytes,
+          truncated: pageData.truncated || compacted.truncated,
           data: compacted.data,
           ...(networkResponses && networkResponses.length > 0 ? { networkResponses } : {}),
         }));

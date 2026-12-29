@@ -45,7 +45,7 @@ interface StoredEntry {
   rawBody: string | null;
   topKeys: string[];
   arrayHint: string | null;
-  bodyAttempted: boolean;
+  loading?: Promise<void>;
 }
 
 export interface NetworkJsonSummary {
@@ -89,7 +89,7 @@ export function parseJsonBody(raw: string): unknown | null {
     const lines = trimmed.split(/\r?\n/u).map((line) => line.trim()).filter(Boolean);
     if (lines.length <= 1) return null;
     const parsed: unknown[] = [];
-    for (const line of lines.slice(0, 200)) {
+    for (const line of lines) {
       try {
         parsed.push(JSON.parse(line));
       } catch {
@@ -156,9 +156,7 @@ function compactValue(value: unknown, arrayLimit: number, depth = 0, maxDepth = 
   if (Array.isArray(value)) {
     if (depth >= maxDepth) return `[Array(${value.length})]`;
     const limit = depth === 0 ? arrayLimit : Math.min(arrayLimit, 25);
-    const out = value.slice(0, limit).map((item) => compactValue(item, arrayLimit, depth + 1, maxDepth));
-    if (value.length > limit) out.push(`…(${value.length - limit} more)`);
-    return out;
+    return value.slice(0, limit).map((item) => compactValue(item, arrayLimit, depth + 1, maxDepth));
   }
   if (typeof value === "object") {
     if (depth >= maxDepth) return `{Object(${Object.keys(value as Record<string, unknown>).length} keys)}`;
@@ -212,7 +210,13 @@ export function compactJsonForTool(
     : [];
 
   if (totalBytes <= maxBytes) {
-    return { data: target ?? null, totalBytes, truncated: false, topKeys };
+    let truncated = false;
+    const limited = JSON.stringify(target ?? null, (_, value) => {
+      if (!Array.isArray(value) || value.length <= initialLimit) return value;
+      truncated = true;
+      return value.slice(0, initialLimit);
+    });
+    return { data: truncated ? JSON.parse(limited) : target ?? null, totalBytes, truncated, topKeys };
   }
 
   for (const [lim, depth] of [
@@ -228,9 +232,11 @@ export function compactJsonForTool(
     }
   }
 
-  const fallback = JSON.stringify(compactValue(target, 5, 0, 2) ?? null) ?? "null";
+  const fallback = JSON.stringify(compactValue(target, Math.min(initialLimit, 5), 0, 2) ?? null) ?? "null";
+  let preview = sliceUtf8(fallback, maxBytes - 120);
+  while (utf8Bytes(JSON.stringify({ preview })) > maxBytes) preview = preview.slice(0, Math.floor(preview.length * 0.8));
   return {
-    data: { preview: sliceUtf8(fallback, maxBytes - 120) },
+    data: { preview },
     totalBytes,
     truncated: true,
     topKeys,
@@ -285,12 +291,17 @@ export class NetworkJsonCapture {
   }
 
   async read(options: { id?: string; filter?: string } = {}): Promise<CapturedJsonBody | null> {
-    const target = this.#findEntry(options.id, options.filter);
-    if (!target) return null;
-    if (target.rawBody === null && !target.bodyAttempted) {
-      await this.#fetchBody(target);
+    let target = this.#findEntry(options.id, options.filter);
+    if (!target && options.filter && !options.id) {
+      await Promise.all(this.#entries.map(entry => entry.loading));
+      target = this.#findEntry(undefined, options.filter);
     }
-    if (target.rawBody === null) return null;
+    if (!target) return null;
+    if (target.rawBody === null) {
+      target.loading ??= this.#fetchBody(target);
+      await target.loading;
+    }
+    if (target.rawBody === null || !this.#entries.includes(target)) return null;
     const parsed = parseJsonBody(target.rawBody);
     if (parsed === null) return null;
     return {
@@ -383,7 +394,6 @@ export class NetworkJsonCapture {
       rawBody: null,
       topKeys: [],
       arrayHint: null,
-      bodyAttempted: false,
     };
     this.#entries.push(entry);
     while (this.#entries.length > MAX_CAPTURED_ENTRIES) {
@@ -391,19 +401,19 @@ export class NetworkJsonCapture {
       if (removed?.rawBody) this.#cachedBytes -= utf8Bytes(removed.rawBody);
     }
     if (encodedLen <= MAX_CACHED_BODY_BYTES) {
-      void this.#fetchBody(entry);
+      entry.loading = this.#fetchBody(entry);
     }
   }
 
   async #fetchBody(entry: StoredEntry): Promise<void> {
-    if (entry.bodyAttempted || entry.session.detached) return;
-    entry.bodyAttempted = true;
+    if (entry.session.detached) return;
     try {
       const result = await entry.session.send<{ body?: string; base64Encoded?: boolean }>(
         "Network.getResponseBody",
         { requestId: entry.requestId },
         { timeoutMs: 4_000, readOnly: true },
       );
+      if (!this.#entries.includes(entry)) return;
       if (typeof result.body !== "string" || result.body.length === 0) return;
       const decoded = result.base64Encoded ? Buffer.from(result.body, "base64").toString("utf8") : result.body;
       const bytes = utf8Bytes(decoded);
@@ -435,16 +445,25 @@ export class NetworkJsonCapture {
       if (candidate === keep || candidate.rawBody === null) continue;
       this.#cachedBytes -= utf8Bytes(candidate.rawBody);
       candidate.rawBody = null;
+      candidate.loading = undefined;
     }
   }
 }
 
 /** Expression run in page world to extract structured JSON from YouTube, JSON-LD, SSR stores, or HTML tables. */
-export function pageJsonExtractorExpression(options: { path?: string; limit?: number } = {}): string {
+export function pageJsonExtractorExpression(options: { path?: string; limit?: number; save?: boolean } = {}): string {
   const safeLimit = Math.max(1, Math.min(options.limit ?? DEFAULT_ARRAY_LIMIT, HARD_ARRAY_LIMIT));
   const safePath = JSON.stringify(options.path ?? "");
   return `(() => {
     const LIMIT = ${safeLimit};
+    const SAVE = ${Boolean(options.save)};
+    const TAKE = SAVE ? Infinity : LIMIT;
+    let truncated = false;
+    const take = (values, count) => {
+      if (SAVE || values.length <= count) return values;
+      truncated = true;
+      return values.slice(0, count);
+    };
     const DOT_PATH = ${safePath};
     const SKIP_RE = /^(?:log_pb|trackingParams|clickTrackingParams|rich_text|html|raw_html|extra_info|avatar_larger|video_play_addr|loggingDirectives|responseContext)$/i;
     const compact = (val, depth, maxDepth) => {
@@ -457,7 +476,6 @@ export function pageJsonExtractorExpression(options: { path?: string; limit?: nu
         if (depth >= maxDepth) return "[Array(" + val.length + ")]";
         const lim = depth === 0 ? LIMIT : Math.min(LIMIT, 20);
         const arr = val.slice(0, lim).map((x) => compact(x, depth + 1, maxDepth));
-        if (val.length > lim) arr.push("…(" + (val.length - lim) + " more)");
         return arr;
       }
       if (typeof val === "object") {
@@ -483,7 +501,7 @@ export function pageJsonExtractorExpression(options: { path?: string; limit?: nu
       }
       return cur;
     };
-    const out = { url: location.href, title: document.title };
+    const out = { url: location.href.split(/[?#]/)[0], title: document.title };
     const textOf = (node) => {
       if (!node) return "";
       if (typeof node.simpleText === "string") return node.simpleText;
@@ -503,9 +521,9 @@ export function pageJsonExtractorExpression(options: { path?: string; limit?: nu
           views: vd.viewCount,
           lengthSeconds: vd.lengthSeconds,
           isLive: Boolean(vd.isLiveContent),
-          keywords: Array.isArray(vd.keywords) ? vd.keywords.slice(0, 12) : undefined,
-          description: typeof vd.shortDescription === "string" ? vd.shortDescription.slice(0, 500) : undefined,
-          captionLanguages: Array.isArray(captions) ? captions.slice(0, 10).map((c) => c.languageCode) : undefined,
+          keywords: Array.isArray(vd.keywords) ? take(vd.keywords, 12) : undefined,
+          description: typeof vd.shortDescription === "string" ? take(vd.shortDescription, 500) : undefined,
+          captionLanguages: Array.isArray(captions) ? take(captions, 10).map((c) => c.languageCode) : undefined,
         };
       }
     }
@@ -513,10 +531,16 @@ export function pageJsonExtractorExpression(options: { path?: string; limit?: nu
     if (window.ytInitialData && typeof window.ytInitialData === "object") {
       const videos = [];
       const seen = new Set();
+      const visited = new WeakSet();
       const walk = (node, depth) => {
-        if (!node || typeof node !== "object" || depth > 14 || videos.length >= LIMIT) return;
+        if (!node || typeof node !== "object" || visited.has(node)) return;
+        visited.add(node);
+        if (depth > (SAVE ? 128 : 14) || videos.length >= TAKE) {
+          truncated = true;
+          return;
+        }
         if (Array.isArray(node)) {
-          for (const item of node) { if (videos.length >= LIMIT) break; walk(item, depth + 1); }
+          for (const item of node) { if (videos.length >= TAKE) { truncated = true; break; } walk(item, depth + 1); }
           return;
         }
         const vr = node.videoRenderer || node.gridVideoRenderer || node.compactVideoRenderer || node.playlistVideoRenderer;
@@ -545,7 +569,7 @@ export function pageJsonExtractorExpression(options: { path?: string; limit?: nu
           return;
         }
         for (const v of Object.values(node)) {
-          if (videos.length >= LIMIT) break;
+          if (videos.length >= TAKE) { truncated = true; break; }
           if (v && typeof v === "object") walk(v, depth + 1);
         }
       };
@@ -554,7 +578,7 @@ export function pageJsonExtractorExpression(options: { path?: string; limit?: nu
     }
 
     const jsonLd = [];
-    for (const el of Array.from(document.querySelectorAll('script[type="application/ld+json"]')).slice(0, 8)) {
+    for (const el of take(Array.from(document.querySelectorAll('script[type="application/ld+json"]')), 8)) {
       try {
         const parsed = JSON.parse(el.textContent || "");
         if (parsed && typeof parsed === "object") jsonLd.push(parsed);
@@ -574,10 +598,10 @@ export function pageJsonExtractorExpression(options: { path?: string; limit?: nu
 
     if (!out.youtubeVideo && !out.youtubeVideos && Object.keys(ssr).length === 0) {
       const tables = [];
-      for (const tbl of Array.from(document.querySelectorAll("table")).slice(0, 5)) {
+      for (const tbl of take(Array.from(document.querySelectorAll("table")), 5)) {
         const headers = Array.from(tbl.querySelectorAll("thead th, thead td")).map((el) => (el.innerText || "").trim().replace(/\\s+/g, " "));
-        const rows = Array.from(tbl.querySelectorAll("tbody tr")).slice(0, LIMIT).map((tr) =>
-          Array.from(tr.querySelectorAll("td, th")).map((td) => (td.innerText || "").trim().replace(/\\s+/g, " ").slice(0, 160))
+        const rows = take(Array.from(tbl.querySelectorAll("tbody tr")), LIMIT).map((tr) =>
+          Array.from(tr.querySelectorAll("td, th")).map((td) => (td.innerText || "").trim().replace(/\\s+/g, " "))
         ).filter((r) => r.some(Boolean));
         if (rows.length > 0) tables.push({ headers, rows });
       }
@@ -585,11 +609,19 @@ export function pageJsonExtractorExpression(options: { path?: string; limit?: nu
     }
 
     const target = DOT_PATH ? resolvePath(out, DOT_PATH) : out;
+    if (target === undefined) throw new Error("JSON path not found.");
     const encoder = new TextEncoder();
-    for (const maxDepth of [5, 4, 3, 2]) {
-      const candidate = compact(target, 0, maxDepth);
-      if (encoder.encode(JSON.stringify(candidate ?? null)).length <= 44000) return candidate;
+    const text = JSON.stringify(target);
+    const bytes = encoder.encode(text).length;
+    if (SAVE) {
+      if (bytes > ${MAX_CACHED_BODY_BYTES}) throw new Error("Page JSON exceeds 2 MiB. Select a smaller jsonPath.");
+      return { data: JSON.parse(text), bytes, truncated };
     }
-    return compact(target, 0, 1);
+    if (bytes <= 44000) return { data: JSON.parse(text), bytes, truncated };
+    for (const maxDepth of [5, 4, 3, 2, 1]) {
+      const candidate = compact(target, 0, maxDepth);
+      if (encoder.encode(JSON.stringify(candidate ?? null)).length <= 44000) return { data: candidate, bytes, truncated: true };
+    }
+    throw new Error("Page JSON exceeds preview size. Select a smaller jsonPath.");
   })()`;
 }

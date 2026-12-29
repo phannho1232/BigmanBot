@@ -1,6 +1,5 @@
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { writeFileAtomic } from "./atomic.ts";
+import { join } from "node:path";
+import { providerJson, readIntegration, writeIntegration } from "./integration-store.ts";
 import { DATA_DIR } from "./config.ts";
 import type { PromptPart } from "./system-prompt.ts";
 
@@ -58,20 +57,11 @@ function storagePath(customFile?: string): string {
 }
 
 function readStore(customFile?: string): StoredVietnamPaymentsFile {
-  const file = storagePath(customFile);
-  if (!existsSync(file)) return {};
-  try {
-    const parsed = JSON.parse(readFileSync(file, "utf8"));
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as StoredVietnamPaymentsFile) : {};
-  } catch {
-    return {};
-  }
+  return readIntegration(storagePath(customFile));
 }
 
 function writeStore(next: StoredVietnamPaymentsFile, customFile?: string): void {
-  const file = storagePath(customFile);
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileAtomic(file, JSON.stringify(next, null, 2));
+  writeIntegration(storagePath(customFile), next);
 }
 
 function normalizeVietQrAccounts(store: StoredVietnamPaymentsFile): StoredVietQrConfig[] {
@@ -156,6 +146,7 @@ export async function connectVietQr(
     if (clientId && apiKey) {
       const banksRes = await fetch("https://api.vietqr.io/v2/banks", {
         headers: { "x-client-id": clientId, "x-api-key": apiKey },
+        redirect: "error",
         signal: AbortSignal.timeout(12_000),
       });
       if (!banksRes.ok) {
@@ -185,15 +176,17 @@ export async function connectVietQr(
           acqId: Number(matchedBank.bin),
           template: "compact2",
         }),
+        redirect: "error",
         signal: AbortSignal.timeout(12_000),
       });
       const genJson: any = await genRes.json().catch(() => null);
       if (!genRes.ok || genJson?.code !== "00") {
-        return { ok: false, status: 400, error: genJson?.desc || "Client ID hoặc API Key của VietQR không hợp lệ." };
+        return { ok: false, status: 400, error: "Client ID hoặc API Key của VietQR không hợp lệ." };
       }
     } else {
       const checkRes = await fetch(qrPreviewUrl, {
         method: "GET",
+        redirect: "error",
         signal: AbortSignal.timeout(12_000),
       });
       const contentType = checkRes.headers.get("content-type") ?? "";
@@ -201,11 +194,11 @@ export async function connectVietQr(
         return { ok: false, status: 400, error: `Mã ngân hàng "${bankId}" hoặc số tài khoản không tạo được mã VietQR hợp lệ.` };
       }
     }
-  } catch (err) {
+  } catch {
     return {
       ok: false,
       status: 502,
-      error: `Không thể kết nối tới máy chủ VietQR: ${err instanceof Error ? err.message : "lỗi mạng"}`,
+      error: "Không thể kết nối tới máy chủ VietQR.",
     };
   }
 
@@ -272,10 +265,11 @@ export async function connectSePay(
         Authorization: `Bearer ${apiToken}`,
         Accept: "application/json",
       },
+      redirect: "error",
       signal: AbortSignal.timeout(12_000),
     });
-    const body: any = await res.json().catch(() => null);
-    if (!res.ok || body?.status === 401 || body?.error) {
+    const body = await providerJson(res, apiToken);
+    if (!res.ok || !body || body.status === 401 || body?.error) {
       return {
         ok: false,
         status: 400,
@@ -289,11 +283,11 @@ export async function connectSePay(
       const acc = String(first.account_number ?? "").trim();
       accountLabel = list.length > 1 ? `${brand} · ${acc} (+${list.length - 1} TK)` : `${brand} · ${acc}`;
     }
-  } catch (err) {
+  } catch {
     return {
       ok: false,
       status: 502,
-      error: `Không thể kết nối tới máy chủ SePay (my.sepay.vn): ${err instanceof Error ? err.message : "lỗi mạng"}`,
+      error: "Không thể kết nối tới máy chủ SePay (my.sepay.vn).",
     };
   }
 
@@ -329,25 +323,28 @@ export async function listSePayTransactions(
         Authorization: `Bearer ${store.sepay.apiToken}`,
         Accept: "application/json",
       },
+      redirect: "error",
       signal: AbortSignal.timeout(12_000),
     });
-    const body: any = await res.json().catch(() => null);
-    if (!res.ok || body?.status === 401) {
+    const body = await providerJson(res, store.sepay.apiToken);
+    if (!res.ok || !body || body.status === 401) {
       return { ok: false, status: 400, error: "Không thể lấy danh sách giao dịch từ SePay." };
     }
     return { ok: true, transactions: Array.isArray(body?.transactions) ? body.transactions : [] };
-  } catch (err) {
+  } catch {
     return {
       ok: false,
       status: 502,
-      error: `Lỗi kết nối SePay: ${err instanceof Error ? err.message : "lỗi mạng"}`,
+      error: "Không thể kết nối tới SePay.",
     };
   }
 }
 
 export function vietnamPaymentsPromptPart(customFile?: string): PromptPart {
-  const store = readStore(customFile);
-  const filePath = storagePath(customFile).replace(/\\/g, "/");
+  let store: StoredVietnamPaymentsFile;
+  try { store = readStore(customFile); } catch {
+    return { id: "vietnam-payments", label: "Vietnam Payments", text: "" };
+  }
   const lines: string[] = [];
 
   if (store.sepay?.apiToken) {
@@ -355,10 +352,7 @@ export function vietnamPaymentsPromptPart(customFile?: string): PromptPart {
       `### SePay Open API (ĐÃ KẾT NỐI: ${store.sepay.accountLabel})`,
       `- Người dùng ĐÃ KẾT NỐI và xác thực thành công **SePay API Token** cho tài khoản **${store.sepay.accountLabel}**.`,
       `- **TUYỆT ĐỐI KHÔNG** mở trình duyệt vào \`my.sepay.vn\` và **TUYỆT ĐỐI KHÔNG** gọi \`request_secret\` để xin lại SePay API Token.`,
-      `- Token đã được lưu sẵn tại tệp cấu hình máy chủ: \`${filePath}\` (trường \`sepay.apiToken\`).`,
-      `- Khi người dùng yêu cầu kiểm tra giao dịch chuyển khoản, liệt kê tiền vào hoặc tính tổng doanh thu trên SePay, hãy chạy lệnh đọc \`sepay.apiToken\` từ \`${filePath}\` và gọi trực tiếp REST API chính thức của SePay:`,
-      `  - Danh sách giao dịch: \`GET https://my.sepay.vn/userapi/transactions/list?limit=50\` (Header: \`Authorization: Bearer <apiToken>\`, \`Accept: application/json\`).`,
-      `  - Danh sách tài khoản ngân hàng: \`GET https://my.sepay.vn/userapi/bankaccounts/list\` (Header: \`Authorization: Bearer <apiToken>\`).`,
+      `- Dùng kết nối máy chủ đã được cấp quyền GET /api/vietnam-payments/sepay/transactions để xem giao dịch. Nếu không có quyền, hãy báo cho người dùng. Không đọc tệp cấu hình hay yêu cầu khóa.`,
     );
   }
 
