@@ -22,7 +22,7 @@ export interface AgentsConversation {
   /** `x`: a research credential is held (a treg key or a plan's); `research`: research works for it too; `appHosting`:
    * the plan's included app hosting reaches this server; `teammateSkills`: the server's setting, "off" leaving the
    * Chief's teammates action out. */
-  host: { skillAuthoring: boolean; skillBurger?: boolean; sharedComputers: boolean; cloudHome: boolean; team: boolean; voiceNotes: boolean; speech?: boolean; x: boolean; research: boolean; imageGeneration: boolean; videoGeneration?: boolean; hindsight?: boolean; meetings?: boolean; appHosting?: boolean; localVm: boolean; board?: boolean; teammateSkills?: TeammateSkillsMode };
+  host: { twoCaptcha?: boolean; skillAuthoring: boolean; skillBurger?: boolean; sharedComputers: boolean; cloudHome: boolean; team: boolean; voiceNotes: boolean; speech?: boolean; x: boolean; research: boolean; imageGeneration: boolean; videoGeneration?: boolean; hindsight?: boolean; meetings?: boolean; appHosting?: boolean; localVm: boolean; board?: boolean; teammateSkills?: TeammateSkillsMode };
 }
 
 /** What one turn may do. Its bearer carries this to the harness, which checks it on every call. */
@@ -52,6 +52,7 @@ export function agentsServerEnv(conversation: AgentsConversation, turn: AgentsTu
     OMB_CLOUD_HOME: flag(host.cloudHome), OMB_TEAM_PEOPLE: flag(host.team), OMB_TEAM_BOARD: flag(host.board === true), OMB_ROOM: flag(conversation.room), OMB_ROOM_MEETING: flag(conversation.meeting === true && conversation.room),
     OMB_VOICE_NOTES: flag(host.voiceNotes),
     OMB_SPEECH: flag(host.speech === true),
+    ...(host.twoCaptcha ? { OMB_TWO_CAPTCHA: "1" } : {}),
     OMB_X_RESEARCH: flag(host.x && bot.xResearch !== false),
     OMB_RESEARCH: flag(host.x && host.research && bot.xResearch !== false),
     ...roleToolEnv(bot),

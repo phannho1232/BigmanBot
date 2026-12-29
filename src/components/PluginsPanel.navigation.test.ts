@@ -61,6 +61,7 @@ vi.mock("./EmailCard", () => ({
   EmailCard: () => createElement("div", { "data-email-card": true }, "Email"),
 }));
 vi.mock("./ICloudCalendarCard", () => ({ ICloudCalendarCard: () => null }));
+vi.mock("./TwoCaptchaCard", () => ({ TwoCaptchaCard: () => null }));
 vi.mock("./PostizCard", () => ({
   PostizCard: () => createElement("div", { "data-postiz-card": true }, "Postiz"),
 }));
@@ -182,6 +183,20 @@ describe("Apps pop-up", () => {
     const html = render().html;
     expect(html).toContain(`Connected: ${new Intl.ListFormat("en", { style: "long", type: "conjunction" }).format(HOSTED_MCP_APPS.map((app) => app.label))}.`);
   });
+  it("finds 2Captcha by name and lists it in Connected after a successful connection", () => {
+    const wrapper = () => render().nodes.find(node => node.props["data-native-card"] === "two-captcha")!;
+    fixture.overrides.set(SEARCH, "2captcha");
+    expect(wrapper().props.className).toBe("contents");
+    fixture.overrides.set(SEARCH, "slack");
+    expect(wrapper().props.className).toBe("hidden");
+    fixture.overrides.set(SEARCH, "");
+    fixture.overrides.set(TAB, "connected");
+    const tile = wrapper();
+    expect(tile.props.className).toBe("hidden");
+    (nodes(tile)[1]!.props.onConnection as (active: boolean) => void)(true);
+    expect(wrapper().props.className).toBe("contents");
+  });
+
   it("shows the Postiz card in the grid and under Social, with a Social pill, and counts it once connected", () => {
     const wrapper = (tree: Node[]) => tree.find((node) => node.props["data-native-card"] === "postiz")!;
     const { html, nodes: tree } = render();

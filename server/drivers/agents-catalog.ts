@@ -223,6 +223,11 @@ const TOOL_DEFINITIONS = [
   },
   USAGE_LIMITS_TOOL_DEFINITION,
   {
+    name: "two_captcha_balance",
+    description: "Check the shared 2Captcha account balance in USD when requested. Website verification stays with the person.",
+    inputSchema: { type: "object", additionalProperties: false, properties: {} },
+  },
+  {
     name: "list_rooms",
     description:
       "List the shared rooms (team channels) you belong to, with the other members of each. Call this before post_to_room. One-to-one bot channels are never listed; discover individual teammates with list_bots. A room you are in but cannot post into is named without an id, together with the reason, so you can tell the user why.",
@@ -938,6 +943,7 @@ export function fullInputSchema(name: string): unknown {
 
 function catalogTools(profile: CatalogProfile) {
   const BOT_SCOPED_TOOLS = TOOL_DEFINITIONS.filter((tool) =>
+    (profile.twoCaptcha === true || tool.name !== "two_captcha_balance") &&
     (profile.botId === WATCHER_OPTIONS_CARD_BOT_ID || !WATCHER_TOOL_NAMES.has(tool.name)) &&
     (profile.memoryEnabled !== false || (tool.name !== "memory_update" && tool.name !== "memory_log" && tool.name !== "propose_team_memory")) &&
     (profile.computerSelection === true || tool.name !== "select_computer") &&
