@@ -8550,6 +8550,7 @@
   "templates.filterPriceAll": "すべて",
   "templates.filterPricePaid": "有料",
   "templates.filterPriceFree": "無料",
+  "templates.filterPriceOwned": "購入済み",
   "templates.search": "テンプレートを検索",
   "templates.searchResults": "検索結果",
   "templates.communityTemplates": "コミュニティのテンプレート",
