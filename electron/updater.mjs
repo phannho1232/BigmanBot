@@ -45,6 +45,7 @@ function applyQuitInstall() {
 /** Where these updaters install without asking anything: Squirrel.Mac, and the per-user NSIS installer run silently. */
 const QUIET_PLATFORMS = new Set(["darwin", "win32"]);
 
+export const INITIAL_UPDATE_CHECK_DELAY_MS = 2_000;
 /** Windows Modern Standby can take seconds to hand the LAN back; resume checks wait rather than failing at once. */
 export const RESUME_UPDATE_CHECK_DELAY_MS = 10_000;
 /** A download still running after this long lets the machine sleep again: a stalled transfer must not keep it awake. */
@@ -348,7 +349,7 @@ export function startUpdater(signals = null, given = null) {
     setState({});
   }
 
-  setTimeout(whenAutomatic(() => updaterCoordinator?.check()), 15_000).unref?.();
+  setTimeout(whenAutomatic(() => updaterCoordinator?.check()), INITIAL_UPDATE_CHECK_DELAY_MS).unref?.();
   setInterval(whenAutomatic(() => updaterCoordinator?.check()), 60 * 60 * 1000).unref?.();
 }
 
