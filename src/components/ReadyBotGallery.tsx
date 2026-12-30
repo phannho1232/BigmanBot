@@ -137,18 +137,35 @@ export function ReadyBotGallery({ search, onDialog, onAdded, priceFilter = "all"
         const partner = builtin?.partner ? readyBot(builtin.partner) : undefined;
         return (
           <article key={entry.id} data-ready-bot={entry.id} className="flex flex-col rounded-2xl border border-hairline/40 bg-card p-4">
-            <div className="flex items-center gap-3">
+            <div className="flex items-start gap-3">
               <BotAvatar bot={{ color: entry.look.color, mascotBody: entry.look.mascotBody, name: entry.name }} size={40} animated={false} label={entry.name} />
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5">
-                  <h4 className="truncate text-[14px] font-medium text-ink">{entry.name}</h4>
-                  {entry.isPaid && (
-                    <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold", isUnlocked ? "bg-success/15 text-success" : "bg-accent/15 text-accent-text")}>
-                      {isUnlocked ? "Đã sở hữu" : `${entry.priceVnd.toLocaleString("vi-VN")}đ`}
-                    </span>
-                  )}
-                </div>
-                <p className="truncate text-[12px] text-ink-secondary">{entry.title} · {t(CATEGORY_KEYS[entry.category])}</p>
+                <h4 className="line-clamp-2 text-[14px] font-medium leading-[1.3] text-ink" title={entry.name}>{entry.name}</h4>
+                <p className="mt-0.5 truncate text-[12px] text-ink-secondary">{plainTemplateText(entry.title)} · {t(CATEGORY_KEYS[entry.category])}</p>
+              </div>
+            </div>
+            <p className="mt-3 line-clamp-3 text-[13px] leading-[1.45] text-ink-secondary">{plainTemplateText(entry.description)}</p>
+            {entry.tryAsking[0] && (
+              <p className="mt-2 line-clamp-2 text-[12px] italic text-ink-tertiary">{t("readyBots.try", { prompt: plainTemplateText(entry.tryAsking[0]) })}</p>
+            )}
+            {(entry.apps.length > 0 || entry.hasPausedRoutine || partner) && (
+              <p className="pt-2 text-[12px] text-ink-tertiary">
+                {[
+                  entry.apps.length > 0 && t("readyBots.worksWith", { apps: entry.apps.map((app) => APP_LABELS[app] ?? app).join(", ") }),
+                  entry.hasPausedRoutine && t("readyBots.pausedRoutine"),
+                  partner && t("readyBots.pairsWith", { name: partner.name, title: readyBotCopy(partner).title }),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            )}
+            <div className="mt-auto flex items-center justify-between gap-2 pt-3">
+              <div>
+                {entry.isPaid && (
+                  <span className={cn("inline-flex shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold", isUnlocked ? "bg-success/15 text-success" : "bg-accent/15 text-accent-text")}>
+                    {isUnlocked ? "Đã sở hữu" : `${entry.priceVnd.toLocaleString("vi-VN")}đ`}
+                  </span>
+                )}
               </div>
               <button
                 type="button"
@@ -171,21 +188,6 @@ export function ReadyBotGallery({ search, onDialog, onAdded, priceFilter = "all"
                 {isUnlocked ? t("readyBots.add") : "Mua mẫu"}
               </button>
             </div>
-            <p className="mt-3 line-clamp-3 text-[13px] leading-[1.45] text-ink-secondary">{plainTemplateText(entry.description)}</p>
-            {entry.tryAsking[0] && (
-              <p className="mt-2 line-clamp-2 text-[12px] italic text-ink-tertiary">{t("readyBots.try", { prompt: entry.tryAsking[0] })}</p>
-            )}
-            {(entry.apps.length > 0 || entry.hasPausedRoutine || partner) && (
-              <p className="mt-auto pt-2 text-[12px] text-ink-tertiary">
-                {[
-                  entry.apps.length > 0 && t("readyBots.worksWith", { apps: entry.apps.map((app) => APP_LABELS[app] ?? app).join(", ") }),
-                  entry.hasPausedRoutine && t("readyBots.pausedRoutine"),
-                  partner && t("readyBots.pairsWith", { name: partner.name, title: readyBotCopy(partner).title }),
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </p>
-            )}
           </article>
         );
       })}
