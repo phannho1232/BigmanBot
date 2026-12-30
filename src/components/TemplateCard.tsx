@@ -296,19 +296,39 @@ function Disclosure({ label, count, children }: { label: string; count?: number;
 
 const textBlock = (value: string) => <p dir="auto" className="whitespace-pre-wrap break-words">{value}</p>;
 
+export function plainTemplateText(raw: string | undefined | null): string {
+  const input = String(raw ?? "");
+  if (!input.includes("<") && !input.includes("&")) return input.trim();
+  return input
+    .replace(/<\s*br\s*\/?>/gi, "\n")
+    .replace(/<\/\s*(?:p|div|h[1-6]|li|tr|section)\s*>/gi, "\n")
+    .replace(/<\s*li[^>]*>/gi, "• ")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 /** What a template brings, one expandable row per part, nothing to tick. */
 export function TemplateDetailsBody({ details }: { details: TemplateDetails }) {
   const withInstructions = details.bots.filter((bot) => bot.instructions?.trim() || bot.description?.trim());
   return (
     <div data-template-details-body>
-      {details.summary && <p dir="auto" className="mb-3 text-[13px] leading-relaxed text-ink-secondary">{details.summary}</p>}
+      {details.summary && <p dir="auto" className="mb-3 whitespace-pre-line text-[13px] leading-relaxed text-ink-secondary">{plainTemplateText(details.summary)}</p>}
       <ul className="mb-3 flex flex-col gap-2">
         {details.bots.map((bot) => (
           <li key={bot.key} className="flex min-w-0 items-center gap-2.5">
             <Face avatar={{ key: bot.key, name: bot.name, color: bot.color, ...(bot.picture ? { picture: bot.picture } : {}) }} size={28} />
             <span className="min-w-0 flex-1">
               <span dir="auto" className="block truncate text-[13px] font-medium text-ink">{bot.name}{bot.lead && <span className="ms-1.5 font-normal text-ink-tertiary">{t("template.lead")}</span>}</span>
-              {bot.title && <span dir="auto" className="block truncate text-[12px] text-ink-tertiary">{bot.title}</span>}
+              {bot.title && <span dir="auto" className="block truncate text-[12px] text-ink-tertiary">{plainTemplateText(bot.title)}</span>}
             </span>
           </li>
         ))}
@@ -316,7 +336,7 @@ export function TemplateDetailsBody({ details }: { details: TemplateDetails }) {
       {withInstructions.length > 0 && <Disclosure label={t("template.row.instructions")}>
         {withInstructions.map((bot) => <div key={bot.key} className="mt-2 first:mt-0">
           {details.bots.length > 1 && <div dir="auto" className="font-medium text-ink">{bot.name}</div>}
-          {textBlock([bot.description, bot.instructions].filter((part) => part?.trim()).join("\n\n"))}
+          {textBlock([plainTemplateText(bot.description), plainTemplateText(bot.instructions)].filter((part) => part.trim()).join("\n\n"))}
         </div>)}
       </Disclosure>}
       {details.skills.length > 0 && <Disclosure label={t("template.row.skills")} count={details.skills.length}>

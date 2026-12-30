@@ -8540,6 +8540,7 @@
   "templates.filterPriceAll": "所有价格",
   "templates.filterPricePaid": "付费",
   "templates.filterPriceFree": "免费",
+  "templates.filterPriceOwned": "已拥有",
   "templates.search": "搜索模板",
   "templates.searchResults": "搜索结果",
   "templates.communityTemplates": "社区模板",

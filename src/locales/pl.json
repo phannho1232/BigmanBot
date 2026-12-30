@@ -6777,6 +6777,7 @@
   "templates.filterPriceAll": "Wszystkie ceny",
   "templates.filterPricePaid": "Płatne",
   "templates.filterPriceFree": "Darmowe",
+  "templates.filterPriceOwned": "Posiadane",
   "templates.search": "Szukaj szablonów",
   "templates.searchResults": "Wyniki wyszukiwania",
   "templates.communityTemplates": "Szablony społeczności",

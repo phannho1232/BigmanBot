@@ -7366,6 +7366,7 @@
   "templates.filterPriceAll": "所有價格",
   "templates.filterPricePaid": "付費",
   "templates.filterPriceFree": "免費",
+  "templates.filterPriceOwned": "已擁有",
   "templates.search": "搜尋範本",
   "templates.searchResults": "搜尋結果",
   "templates.communityTemplates": "社群範本",

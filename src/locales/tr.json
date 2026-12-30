@@ -9823,6 +9823,7 @@
   "templates.filterPriceAll": "Tüm fiyatlar",
   "templates.filterPricePaid": "Ücretli",
   "templates.filterPriceFree": "Ücretsiz",
+  "templates.filterPriceOwned": "Sahip olunan",
   "templates.search": "Şablonlarda ara",
   "templates.searchResults": "Arama sonuçları",
   "templates.communityTemplates": "Topluluk şablonları",

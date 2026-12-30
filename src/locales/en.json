@@ -9439,6 +9439,7 @@
   "templates.filterPriceAll": "All prices",
   "templates.filterPricePaid": "Paid",
   "templates.filterPriceFree": "Free",
+  "templates.filterPriceOwned": "Owned",
   "templates.search": "Search templates",
   "templates.searchResults": "Search results",
   "templates.communityTemplates": "Community templates",

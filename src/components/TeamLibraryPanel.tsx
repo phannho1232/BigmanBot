@@ -30,7 +30,7 @@ import { BotAvatar } from "./Avatar";
 import { ReadyBotGallery } from "./ReadyBotGallery";
 import { TeamCatalogCard } from "./TeamCatalogCard";
 import { OrgLibraryTab } from "./TeamLibraryPanelOrg";
-import { TemplateDetailsBody } from "./TemplateCard";
+import { plainTemplateText, TemplateDetailsBody } from "./TemplateCard";
 
 export interface TeamImportResult {
   name: string;
@@ -163,7 +163,7 @@ export function TeamLibraryPanel({
   const [importing, setImporting] = useState(false);
   const [search, setSearch] = useState("");
   const [kindFilter, setKindFilter] = useState<"all" | "bot" | "department">("all");
-  const [priceFilter, setPriceFilter] = useState<"all" | "paid" | "free">("all");
+  const [priceFilter, setPriceFilter] = useState<"all" | "paid" | "free" | "owned">("all");
   const [error, setError] = useState("");
   const [nestedDialog, setNestedDialog] = useState(false);
   const [orgListing, setOrgListing] = useState<OrgLibraryListing | null>(null);
@@ -392,10 +392,13 @@ export function TeamLibraryPanel({
   );
   const hasSeededBuiltinDepts =
     departmentEntries.filter((d) => builtinTeamSlugs.has(toUpstreamTeamSlug(d.id))).length >= 3;
-  const visibleTeams = hasSeededBuiltinDepts || priceFilter === "paid" || kindFilter === "bot"
+  const visibleTeams = hasSeededBuiltinDepts || priceFilter === "paid" || priceFilter === "owned" || kindFilter === "bot"
     ? []
     : (catalog?.teams ?? []).filter(
         (entry) =>
+          !entry.folder &&
+          !entry.author &&
+          (!entry.avatars || entry.avatars.length === 0) &&
           !remoteDepartmentSlugs.has(entry.slug) &&
           (!normalizedSearch || catalogMatches(entry, normalizedSearch))
       );
@@ -404,7 +407,12 @@ export function TeamLibraryPanel({
     : departmentEntries
         .filter(
           (entry) =>
-            (priceFilter === "all" || (priceFilter === "paid" ? entry.isPaid : !entry.isPaid)) &&
+            (priceFilter === "all" ||
+              (priceFilter === "paid"
+                ? entry.isPaid
+                : priceFilter === "owned"
+                  ? unlockedIds.has(entry.id)
+                  : !entry.isPaid)) &&
             (!normalizedSearch ||
               `${entry.name} ${entry.title} ${entry.description} ${entry.apps.join(" ")}`
                 .toLowerCase()
@@ -554,6 +562,7 @@ export function TeamLibraryPanel({
                   ["all", t("templates.filterPriceAll")],
                   ["paid", t("templates.filterPricePaid")],
                   ["free", t("templates.filterPriceFree")],
+                  ["owned", t("templates.filterPriceOwned")],
                 ] as const).map(([value, label]) => (
                   <button
                     key={value}
@@ -623,7 +632,7 @@ export function TeamLibraryPanel({
                               </span>
                             )}
                           </div>
-                          <p className="mt-0.5 truncate text-[13px] text-ink-secondary">{entry.description}</p>
+                          <p className="mt-0.5 truncate text-[13px] text-ink-secondary">{plainTemplateText(entry.description)}</p>
                           <p className="mt-1 truncate text-[12px] text-ink-tertiary">
                             {entry.membersCount === 1 ? t("template.botsOne") : t("template.botsMany", { count: entry.membersCount })} · {entry.skillsCount === 1 ? t("template.skillsOne") : t("template.skillsMany", { count: entry.skillsCount })}
                             {entry.apps.length > 0 && ` · ${entry.apps.join(", ")}`}
