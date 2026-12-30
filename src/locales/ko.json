@@ -7361,6 +7361,7 @@
   "templates.filterPriceAll": "모든 가격",
   "templates.filterPricePaid": "유료",
   "templates.filterPriceFree": "무료",
+  "templates.filterPriceOwned": "보유 중",
   "templates.search": "템플릿 검색",
   "templates.searchResults": "검색 결과",
   "templates.communityTemplates": "커뮤니티 템플릿",

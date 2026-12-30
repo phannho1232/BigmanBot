@@ -8794,6 +8794,7 @@
   "templates.filterPriceAll": "Todos os preços",
   "templates.filterPricePaid": "Pago",
   "templates.filterPriceFree": "Grátis",
+  "templates.filterPriceOwned": "Adquiridos",
   "templates.search": "Buscar modelos",
   "templates.searchResults": "Resultados da busca",
   "templates.communityTemplates": "Modelos da comunidade",

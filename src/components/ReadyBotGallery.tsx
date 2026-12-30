@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Lock, Loader2, Plus } from "lucide-react";
 import { stoppedAtBotLimit } from "@/lib/bot-limit";
 import { BotAvatar } from "./Avatar";
+import { plainTemplateText } from "./TemplateCard";
 import { NewBotDialog } from "./lazy-screens";
 import { READY_BOT_CATEGORIES, READY_BOTS, matchesReadyBot, readyBot, readyBotCopy, registerRemoteReadyBot, type ReadyBotCategory } from "@/lib/ready-bots";
 import {
@@ -33,7 +34,7 @@ export function ReadyBotGallery({ search, onDialog, onAdded, priceFilter = "all"
   /** The New bot dialog is open over Templates, so Templates must leave its keys alone. */
   onDialog: (open: boolean) => void;
   onAdded: (bot: Bot) => void;
-  priceFilter?: "all" | "paid" | "free";
+  priceFilter?: "all" | "paid" | "free" | "owned";
 }) {
   const [category, setCategory] = useState<ReadyBotCategory | null>(null);
   const store = useStoreRef();
@@ -94,7 +95,7 @@ export function ReadyBotGallery({ search, onDialog, onAdded, priceFilter = "all"
   const builtinIds = new Set(READY_BOTS.map((b) => b.id));
   const remoteBotIds = new Set(botEntries.map((b) => b.id));
   const hasSeededBuiltins = botEntries.filter((b) => builtinIds.has(b.id)).length >= 10;
-  const visible = priceFilter === "paid" ? [] : READY_BOTS.filter(
+  const visible = priceFilter === "paid" || priceFilter === "owned" ? [] : READY_BOTS.filter(
     (bot) =>
       !remoteBotIds.has(bot.id) &&
       (!hasSeededBuiltins || NEW_BUILTIN_IDS.has(bot.id)) &&
@@ -104,7 +105,12 @@ export function ReadyBotGallery({ search, onDialog, onAdded, priceFilter = "all"
   const visibleRemote = botEntries
     .filter(
       (entry) =>
-        (priceFilter === "all" || (priceFilter === "paid" ? entry.isPaid : !entry.isPaid)) &&
+        (priceFilter === "all" ||
+          (priceFilter === "paid"
+            ? entry.isPaid
+            : priceFilter === "owned"
+              ? unlockedIds.has(entry.id)
+              : !entry.isPaid)) &&
         (!category || entry.category === category) &&
         matchesReadyBot(toReadyBot(entry, null), search)
     )
@@ -165,9 +171,9 @@ export function ReadyBotGallery({ search, onDialog, onAdded, priceFilter = "all"
                 {isUnlocked ? t("readyBots.add") : "Mua mẫu"}
               </button>
             </div>
-            <p className="mt-3 text-[13px] leading-[1.45] text-ink-secondary">{entry.description}</p>
+            <p className="mt-3 line-clamp-3 text-[13px] leading-[1.45] text-ink-secondary">{plainTemplateText(entry.description)}</p>
             {entry.tryAsking[0] && (
-              <p className="mt-2 text-[12px] italic text-ink-tertiary">{t("readyBots.try", { prompt: entry.tryAsking[0] })}</p>
+              <p className="mt-2 line-clamp-2 text-[12px] italic text-ink-tertiary">{t("readyBots.try", { prompt: entry.tryAsking[0] })}</p>
             )}
             {(entry.apps.length > 0 || entry.hasPausedRoutine || partner) && (
               <p className="mt-auto pt-2 text-[12px] text-ink-tertiary">
@@ -195,8 +201,8 @@ export function ReadyBotGallery({ search, onDialog, onAdded, priceFilter = "all"
             <Plus size={14} aria-hidden="true" />{t("readyBots.add")}
           </button>
         </div>
-        <p className="mt-3 text-[13px] leading-[1.45] text-ink-secondary">{copy.description}</p>
-        <p className="mt-2 text-[12px] italic text-ink-tertiary">{t("readyBots.try", { prompt: copy.tryAsking })}</p>
+        <p className="mt-3 line-clamp-3 text-[13px] leading-[1.45] text-ink-secondary">{copy.description}</p>
+        <p className="mt-2 line-clamp-2 text-[12px] italic text-ink-tertiary">{t("readyBots.try", { prompt: copy.tryAsking })}</p>
         {(bot.apps.length > 0 || bot.routines?.length || partner) && <p className="mt-auto pt-2 text-[12px] text-ink-tertiary">
           {[bot.apps.length > 0 && t("readyBots.worksWith", { apps: bot.apps.map((app) => APP_LABELS[app] ?? app).join(", ") }),
             bot.routines?.length && t("readyBots.pausedRoutine"),

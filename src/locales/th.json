@@ -8399,6 +8399,7 @@
   "templates.filterPriceAll": "ทุกราคา",
   "templates.filterPricePaid": "มีค่าใช้จ่าย",
   "templates.filterPriceFree": "ฟรี",
+  "templates.filterPriceOwned": "เป็นเจ้าของแล้ว",
   "templates.search": "ค้นหาเทมเพลต",
   "templates.searchResults": "ผลการค้นหา",
   "templates.communityTemplates": "เทมเพลตชุมชน",
