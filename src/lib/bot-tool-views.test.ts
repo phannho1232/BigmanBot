@@ -24,7 +24,7 @@ describe("bot tool view registry", () => {
         soul: preset.soul,
       });
       expect(view?.id, readyId).toBe(viewId);
-      expect(view?.defaultToTool).toBe(true);
+      expect(view?.defaultToTool).toBe(readyId === "ecommerce-pricing");
     }
 
     const assistant = readyBot("assistant")!;

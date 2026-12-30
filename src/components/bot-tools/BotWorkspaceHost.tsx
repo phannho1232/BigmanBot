@@ -136,31 +136,31 @@ export function BotWorkspaceHost({
                 : Calculator;
   const returnLabel =
     toolView.id === "koc-booking"
-      ? "Mở Bảng Book KOC"
+      ? "Bảng kết quả KOC"
       : toolView.id === "warehouse-management"
-        ? "Mở Bảng Kho Vận"
+        ? "Bảng kết quả Kho"
         : toolView.id === "daily-report"
-          ? "Mở Bảng Báo Cáo"
+          ? "Bảng báo cáo"
           : toolView.id === "customer-care"
-            ? "Mở Bảng CSKH"
+            ? "Bảng kết quả CSKH"
             : toolView.id === "ads-management"
-              ? "Mở Bảng Quảng Cáo"
+              ? "Bảng kết quả Ads"
               : toolView.id === "price-monitoring"
-                ? "Mở Bảng Phá Giá"
-                : "Mở Bảng định giá";
+                ? "Bảng theo dõi giá"
+                : "Mở bảng định giá";
 
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-hairline/40 bg-panel/80 px-4 py-1.5 text-[12px]">
-        <span className="inline-flex min-w-0 items-center gap-2 truncate text-ink-secondary pl-9 md:pl-0">
-          <ReturnIcon size={14} className="shrink-0 text-success" />
-          <span className="truncate">Đang ở chế độ Chat AI · {bot.name}</span>
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-hairline/40 bg-panel/70 px-4 py-1.5 text-[12px]">
+        <span className="inline-flex min-w-0 items-center gap-2 truncate pl-9 text-ink-secondary md:pl-0">
+          <ReturnIcon size={13} className="shrink-0 text-ink-tertiary" />
+          <span className="truncate">{bot.name}</span>
         </span>
         <button
           type="button"
           data-bot-tool-switch="tool"
           onClick={() => switchMode("tool")}
-          className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-success px-3 text-[12px] font-semibold text-success-ink hover:opacity-90"
+          className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-hairline/60 bg-raised px-3 text-[12px] font-medium text-ink transition-colors hover:bg-ink/[0.06]"
         >
           <ReturnIcon size={13} />
           {returnLabel}
