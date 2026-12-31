@@ -8400,6 +8400,8 @@
   "templates.filterPricePaid": "มีค่าใช้จ่าย",
   "templates.filterPriceFree": "ฟรี",
   "templates.filterPriceOwned": "เป็นเจ้าของแล้ว",
+  "templates.ownedBadge": "เป็นเจ้าของแล้ว",
+  "templates.buyTemplate": "ซื้อเทมเพลต",
   "templates.search": "ค้นหาเทมเพลต",
   "templates.searchResults": "ผลการค้นหา",
   "templates.communityTemplates": "เทมเพลตชุมชน",

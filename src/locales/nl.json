@@ -9077,6 +9077,8 @@
   "templates.filterPricePaid": "Betaald",
   "templates.filterPriceFree": "Gratis",
   "templates.filterPriceOwned": "In bezit",
+  "templates.ownedBadge": "In bezit",
+  "templates.buyTemplate": "Sjabloon kopen",
   "templates.search": "Sjablonen zoeken",
   "templates.searchResults": "Zoekresultaten",
   "templates.communityTemplates": "Communitysjablonen",

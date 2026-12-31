@@ -6778,6 +6778,8 @@
   "templates.filterPricePaid": "Płatne",
   "templates.filterPriceFree": "Darmowe",
   "templates.filterPriceOwned": "Posiadane",
+  "templates.ownedBadge": "Posiadany",
+  "templates.buyTemplate": "Kup szablon",
   "templates.search": "Szukaj szablonów",
   "templates.searchResults": "Wyniki wyszukiwania",
   "templates.communityTemplates": "Szablony społeczności",

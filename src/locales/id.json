@@ -9098,6 +9098,8 @@
   "templates.filterPricePaid": "Berbayar",
   "templates.filterPriceFree": "Gratis",
   "templates.filterPriceOwned": "Dimiliki",
+  "templates.ownedBadge": "Dimiliki",
+  "templates.buyTemplate": "Beli templat",
   "templates.search": "Cari templat",
   "templates.searchResults": "Hasil pencarian",
   "templates.communityTemplates": "Templat komunitas",

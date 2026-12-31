@@ -163,7 +163,7 @@ export function ReadyBotGallery({ search, onDialog, onAdded, priceFilter = "all"
               <div>
                 {entry.isPaid && (
                   <span className={cn("inline-flex shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold", isUnlocked ? "bg-success/15 text-success" : "bg-accent/15 text-accent-text")}>
-                    {isUnlocked ? "Đã sở hữu" : `${entry.priceVnd.toLocaleString("vi-VN")}đ`}
+                    {isUnlocked ? t("templates.ownedBadge") : `${entry.priceVnd.toLocaleString("vi-VN")}đ`}
                   </span>
                 )}
               </div>
@@ -185,7 +185,7 @@ export function ReadyBotGallery({ search, onDialog, onAdded, priceFilter = "all"
                 ) : (
                   <Lock size={13} aria-hidden="true" />
                 )}
-                {isUnlocked ? t("readyBots.add") : "Mua mẫu"}
+                {isUnlocked ? t("readyBots.add") : t("templates.buyTemplate")}
               </button>
             </div>
           </article>

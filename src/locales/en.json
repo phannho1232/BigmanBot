@@ -9415,6 +9415,8 @@
   "templates.filterPricePaid": "Paid",
   "templates.filterPriceFree": "Free",
   "templates.filterPriceOwned": "Owned",
+  "templates.ownedBadge": "Owned",
+  "templates.buyTemplate": "Buy template",
   "templates.search": "Search templates",
   "templates.searchResults": "Search results",
   "templates.communityTemplates": "Community templates",

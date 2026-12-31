@@ -6868,6 +6868,8 @@
   "templates.filterPricePaid": "Платные",
   "templates.filterPriceFree": "Бесплатные",
   "templates.filterPriceOwned": "Куплено",
+  "templates.ownedBadge": "Куплено",
+  "templates.buyTemplate": "Купить шаблон",
   "templates.search": "Поиск шаблонов",
   "templates.searchResults": "Результаты поиска",
   "templates.communityTemplates": "Шаблоны сообщества",

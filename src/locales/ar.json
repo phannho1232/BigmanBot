@@ -9084,6 +9084,8 @@
   "templates.filterPricePaid": "مدفوع",
   "templates.filterPriceFree": "مجاني",
   "templates.filterPriceOwned": "مملوك",
+  "templates.ownedBadge": "مملوك",
+  "templates.buyTemplate": "شراء القالب",
   "templates.search": "البحث في القوالب",
   "templates.searchResults": "نتائج البحث",
   "templates.communityTemplates": "قوالب المجتمع",

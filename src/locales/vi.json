@@ -9415,6 +9415,8 @@
   "templates.filterPricePaid": "Tính phí",
   "templates.filterPriceFree": "Miễn phí",
   "templates.filterPriceOwned": "Đã sở hữu",
+  "templates.ownedBadge": "Đã sở hữu",
+  "templates.buyTemplate": "Mua mẫu",
   "templates.search": "Tìm kiếm mẫu bot & phòng ban",
   "templates.searchResults": "Kết quả tìm kiếm",
   "templates.communityTemplates": "Mẫu phòng ban dựng sẵn",

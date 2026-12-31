@@ -8311,6 +8311,8 @@
   "templates.filterPricePaid": "A pagamento",
   "templates.filterPriceFree": "Gratuito",
   "templates.filterPriceOwned": "Posseduti",
+  "templates.ownedBadge": "Posseduto",
+  "templates.buyTemplate": "Acquista modello",
   "templates.search": "Cerca modelli",
   "templates.searchResults": "Risultati della ricerca",
   "templates.communityTemplates": "Modelli della comunità",

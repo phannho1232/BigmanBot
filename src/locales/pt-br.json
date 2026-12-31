@@ -8795,6 +8795,8 @@
   "templates.filterPricePaid": "Pago",
   "templates.filterPriceFree": "Grátis",
   "templates.filterPriceOwned": "Adquiridos",
+  "templates.ownedBadge": "Adquirido",
+  "templates.buyTemplate": "Comprar modelo",
   "templates.search": "Buscar modelos",
   "templates.searchResults": "Resultados da busca",
   "templates.communityTemplates": "Modelos da comunidade",

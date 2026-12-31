@@ -9824,6 +9824,8 @@
   "templates.filterPricePaid": "Ücretli",
   "templates.filterPriceFree": "Ücretsiz",
   "templates.filterPriceOwned": "Sahip olunan",
+  "templates.ownedBadge": "Sahip olunan",
+  "templates.buyTemplate": "Şablonu satın al",
   "templates.search": "Şablonlarda ara",
   "templates.searchResults": "Arama sonuçları",
   "templates.communityTemplates": "Topluluk şablonları",

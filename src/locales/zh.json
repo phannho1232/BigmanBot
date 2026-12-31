@@ -8541,6 +8541,8 @@
   "templates.filterPricePaid": "付费",
   "templates.filterPriceFree": "免费",
   "templates.filterPriceOwned": "已拥有",
+  "templates.ownedBadge": "已拥有",
+  "templates.buyTemplate": "购买模板",
   "templates.search": "搜索模板",
   "templates.searchResults": "搜索结果",
   "templates.communityTemplates": "社区模板",

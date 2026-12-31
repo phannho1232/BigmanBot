@@ -8551,6 +8551,8 @@
   "templates.filterPricePaid": "有料",
   "templates.filterPriceFree": "無料",
   "templates.filterPriceOwned": "購入済み",
+  "templates.ownedBadge": "購入済み",
+  "templates.buyTemplate": "テンプレートを購入",
   "templates.search": "テンプレートを検索",
   "templates.searchResults": "検索結果",
   "templates.communityTemplates": "コミュニティのテンプレート",
