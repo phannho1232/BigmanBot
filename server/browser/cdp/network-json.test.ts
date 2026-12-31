@@ -1,3 +1,4 @@
+import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 
 import type { CdpSession, Params } from "./connection.ts";
@@ -33,6 +34,11 @@ function fakeSession(bodies: Record<string, { body: string; base64Encoded?: bool
 }
 
 describe("parseJsonBody", () => {
+  it("keeps every row in NDJSON", () => {
+    const rows = Array.from({ length: 230 }, (_, id) => ({ id }));
+    expect(parseJsonBody(rows.map(row => JSON.stringify(row)).join("\n"))).toEqual(rows);
+  });
+
   it("strips Google and Facebook XSSI prefixes and parses NDJSON responses", () => {
     expect(parseJsonBody(`)]}'\n{"videos":[1,2]}`)).toEqual({ videos: [1, 2] });
     expect(parseJsonBody(`for (;;);{"data":{"edges":[]}}`)).toEqual({ data: { edges: [] } });
@@ -43,6 +49,12 @@ describe("parseJsonBody", () => {
 });
 
 describe("compactJsonForTool", () => {
+  it("honors array limits even for short responses", () => {
+    expect(compactJsonForTool({ items: [1, 2, 3, 4] }, { limit: 2 })).toMatchObject({
+      data: { items: [1, 2] }, truncated: true,
+    });
+  });
+
   it("resolves dot paths and enforces UTF-8 byte limits on Vietnamese text without throwing", () => {
     const products = Array.from({ length: 120 }, (_, i) => ({
       sku: `SP-${i + 1}`,
@@ -59,6 +71,23 @@ describe("compactJsonForTool", () => {
 });
 
 describe("NetworkJsonCapture", () => {
+  it("waits for an in-flight body and ignores a response after clear", async () => {
+    const { session, emit } = fakeSession({ a: { body: '{"items":[1]}' } });
+    const capture = new NetworkJsonCapture();
+    capture.watch(session);
+    const respond = () => {
+      emit("Network.responseReceived", { requestId: "a", response: { url: "https://test.invalid/data", status: 200, mimeType: "application/json" } });
+      emit("Network.loadingFinished", { requestId: "a", encodedDataLength: 13 });
+    };
+    respond();
+    expect((await capture.read({ id: "j1" }))?.parsed).toEqual({ items: [1] });
+    respond();
+    const pending = capture.read({ id: "j2" });
+    capture.clear();
+    expect(await pending).toBeNull();
+    expect(capture.list()).toEqual([]);
+  });
+
   it("captures API JSON responses passively, strips query tokens, skips analytics noise, and reads by id or filter", async () => {
     const productBody = JSON.stringify({
       code: 0,
@@ -112,6 +141,21 @@ describe("NetworkJsonCapture", () => {
 });
 
 describe("pageJsonExtractorExpression", () => {
+  it("saves full nested data and warns when a preview is shortened", () => {
+    const data = { rows: Array.from({ length: 60 }, (_, id) => ({ id, text: "abc".repeat(500) })) };
+    const context = {
+      location: { href: "https://example.invalid" }, document: { title: "Test", querySelectorAll: () => [] },
+      window: { __INITIAL_STATE__: data }, TextEncoder,
+    };
+    const extract = (save: boolean) => runInNewContext(pageJsonExtractorExpression({
+      path: "ssr.__INITIAL_STATE__", save, limit: 2,
+    }), context);
+    expect(extract(false).truncated).toBe(true);
+    expect(extract(true)).toMatchObject({ truncated: false, data });
+    data.rows[0]!.text = "x".repeat(2_100_000);
+    expect(() => extract(true)).toThrow(/2 MiB/);
+  });
+
   it("builds a self-contained expression with bounded limit and safe path", () => {
     const expr = pageJsonExtractorExpression({ path: "youtubeVideos", limit: 25 });
     expect(expr).toContain("const LIMIT = 25;");

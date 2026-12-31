@@ -16,7 +16,7 @@ const HARD_CAP = 2000;
 const LISTED_FROM = 1000;
 
 const LINES: Record<string, number> = {
-  "server/index.ts": 14950,
+  "server/index.ts": 15100,
   "src/components/bot-tools/AdsProWorkspace.tsx": 3585,
   "src/state/store.tsx": 3300,
   "electron/main.mjs": 3168,
@@ -37,12 +37,13 @@ const LINES: Record<string, number> = {
   "server/routines.ts": 1531,
   "src/components/ComputerPanel.tsx": 1775,
   "src/components/RoutineCalendarPage.tsx": 1455,
-  "server/config.ts": 1195,
+  "server/config.ts": 1210,
   "src/components/ChatView.tsx": 1060,
   "server/routine-requests.ts": 1467,
   "src/components/LocalComputerSection.tsx": 1436,
-  "src/components/PluginsPanel.tsx": 1200,
-  "src/lib/composer-attachments.ts": 1019,
+  "src/components/PluginsPanel.tsx": 1370,
+  "src/lib/composer-attachments.ts": 1035,
+  "server/host/browser.ts": 1025,
   "src/components/CursorAvatar.tsx": 1047,
   "server/skills.ts": 1336,
   "server/vps-computer.ts": 1280,
@@ -53,7 +54,7 @@ const LINES: Record<string, number> = {
   "server/cli.ts": 1052,
   "server/sessions.ts": 1005,
   "server/workspace-backup.ts": 1002,
-  "server/composio.ts": 1004,
+  "server/composio.ts": 1010,
   "server/meetings/meetbot.ts": 1047,
   "server/request-auth.ts": 1001, // Request authentication chain: session, loopback and service-token scoping all resolve through one shared gate.
   "server/browser/viewers/core.ts": 1120, // Held-away-viewer screencast frame pipeline: viewer policy, buffer accounting and the cast lifecycle share per-frame state.

@@ -137,6 +137,7 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
   let compat: Server;
   let compatUrl = "";
   let compatAnswer: "hang" | "ping" | "steps" | "limit" = "hang";
+  let hangingQuestions = 0;
 
   const waitUntil = async (predicate: () => Promise<boolean>, timeout: number, what: string): Promise<void> => {
     const deadline = Date.now() + timeout;
@@ -253,7 +254,10 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
         res.end(JSON.stringify({ data: [{ id: "fake-model" }] }));
         return;
       }
-      if (compatAnswer === "hang") return;
+      if (compatAnswer === "hang") {
+        if (req.url?.endsWith("/chat/completions")) hangingQuestions++;
+        return;
+      }
       if (compatAnswer === "limit") {
         res.writeHead(429, { "content-type": "application/json" });
         res.end(JSON.stringify({ error: { message: "Rate limit reached for fake-model: 30 requests per minute" } }));
@@ -273,6 +277,9 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
       join(home, ".openmausbot", "config.json"),
       JSON.stringify({
         threads: { maxConcurrentPerBot: 3 },
+        maxTurnToolCalls: 20,
+        // A model server on this machine gets one call at a time: a setup card's call left hanging would hold the next turn 6 s.
+        features: { smartSetupChoices: false },
         openaiCompat: { key: "comms-compat-key", url: compatUrl },
         instances: {
           // the asker: consults the first visible teammate and answers a resume carrying the result with a fixed line
@@ -1005,14 +1012,15 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
       await hideAll();
       const helper = await named("Helper", { modelSelection: { instanceId: "helperCompat", model: "fake-model" } });
       const asker = await named("Asker", { modelSelection: DELEGATOR });
+      const askedBefore = hangingQuestions;
 
       expect((await startRoutine(asker.id, "hey @Helper please pick this up")).status).toBe(201);
       await waitUntil(async () => {
         const helperBot = await bot(helper.id);
-        return Boolean(helperBot.busy) && assignments(helper.id, asker.id)[0]?.status === "running";
+        return hangingQuestions > askedBefore && Boolean(helperBot.busy) && assignments(helper.id, asker.id)[0]?.status === "running";
       }, 30_000, "delegated hanging turn never started");
 
-      const reload = await api("PUT", "/api/config", { openaiCompat: { key: "compat_reload_test", url: compatUrl } });
+      const reload = await api("PUT", "/api/config", { openaiCompat: { key: `compat_reload_${randomUUID()}`, url: compatUrl } });
       expect(reload.status).toBe(200);
 
       let askerBot: any;
@@ -1046,14 +1054,14 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
           failed = askerBot.messages.find((m: any) => m.kind === "activity" && m.tool?.ok === false && m.from?.botId === helper.id);
           return Boolean(failed) && lastText(askerBot.messages)?.text === WOKE_WITH_FAILURE && !askerBot.busy;
         }, 90_000, "the stall never reached the delegator");
-        expect(failed.tool.name).toMatch(/^CapHelper — failed: Stopped after 200 tool calls without a final answer\./);
+        expect(failed.tool.name).toMatch(/^CapHelper — failed: Stopped after 20 tool calls without a final answer\./);
         expect(failed.tool.name).not.toContain("\n");
         const tasks = (await bot(helper.id)).tasks;
         expect(tasks.map((task: any) => task.title).filter((title: string) => title?.startsWith("Continue:"))).toEqual([]);
         const handed = assignments(helper.id, asker.id);
         expect(handed).toHaveLength(1);
         expect(handed[0]).toMatchObject({ status: "failed", outcome: "stalled", executions: 2 });
-        expect(handed[0]!.outcomeDetail).toMatch(/^Stopped after 2 continuations without progress: Stopped after 200 tool calls/);
+        expect(handed[0]!.outcomeDetail).toMatch(/^Stopped after 2 continuations without progress: Stopped after 20 tool calls/);
       } finally {
         compatAnswer = "hang";
       }

@@ -822,7 +822,7 @@ describe("a pasted Claude sign-in code", () => {
     expect(failed.body.auth.output).not.toContain("OAuth error: Invalid code");
     await send("GET", "/api/instances");
 
-    flushNativeLogs();
+    await flushNativeLogs();
     const files = [...filesUnder(root), ...filesUnder(DATA_DIR)];
     expect(files.some((file) => file.endsWith("sign-in-trace.json"))).toBe(true);
     const everything = [...answers, JSON.stringify(events), JSON.stringify(said), ...files.map((file) => readFileSync(file).toString("latin1"))].join("\n");
@@ -840,6 +840,15 @@ describe("an install's progress", () => {
     expect(antigravity.status).toBe(200);
     expect(antigravity.headers.get("cache-control")).toBe("no-store");
     expect(await antigravity.json()).toEqual({ installing: false });
+  });
+
+  it("answers for an engine the app installs as its own build", async () => {
+    const { base, fake } = await serve();
+    Object.assign(fake.driver, { install: { standalone: { name: "Fake", engine: "fake-progress", version: "1.0.0", hosts: [], assets: {} } } });
+    const response = await fetch(`${base}/api/instances/a/install`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toEqual({ installing: false });
   });
 });
 

@@ -4,6 +4,7 @@ import { updaterMessage, useUpdaterState } from "@/lib/updater";
 import { productName } from "../lib/brand";
 import { t } from "@/lib/i18n";
 import { NoticeToast } from "./NoticeCard";
+import { useUpdateCardState } from "./UpdateIndicator";
 
 const primaryAction =
   "flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-accent py-1.5 text-[13px] font-medium text-white transition-colors disabled:cursor-default disabled:bg-control disabled:text-ink-secondary";
@@ -43,6 +44,7 @@ function UpdatedLine({ version, onSeen }: { version: string; onSeen: () => void 
 
 export function UpdateBanner({ sidebarIndicator = false }: UpdateBannerProps) {
   const s = useUpdaterState();
+  const { open: cardOpen } = useUpdateCardState();
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [pending, setPending] = useState<"install" | "check" | null>(null);
   const status = s?.status;
@@ -52,7 +54,7 @@ export function UpdateBanner({ sidebarIndicator = false }: UpdateBannerProps) {
     return <UpdatedLine version={s.updated} onSeen={() => void window.ogb?.updater?.seen?.().catch(() => {})} />;
   }
   if (!s || s.status === "idle" || s.status === "checking" || s.status === "downloading" || s.status === "preparing") return null;
-  if (sidebarIndicator && (s.status === "downloaded" || s.status === "installing")) return null;
+  if ((sidebarIndicator || cardOpen) && (s.status === "downloaded" || s.status === "installing")) return null;
   const key = `${s.status}:${s.version ?? ""}`;
   if (dismissed === key) return null;
   const updater = window.ogb!.updater!;

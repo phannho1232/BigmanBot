@@ -51,6 +51,8 @@ const bubble = (text: string) => [...host.querySelectorAll<HTMLElement>("[data-m
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  // Tests run at a loopback address, where a page needs no network.
+  (window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM.setURL("https://team.example/");
   vi.stubGlobal("fetch", () => new Promise(() => {}));
   localStorage.clear();
   setLocale("en");
@@ -147,6 +149,8 @@ describe("a chat in the team layout", () => {
     const pinned = triage(messages);
     await draw({ ...pinned, tasks: pinned.tasks!.map((task) => ({ ...task, pinnedMessageId: "m2" })) });
     expect(await offered("both cleared")).toContain("Unpin message");
+    await draw({ ...pinned, tasks: pinned.tasks!.map(task=>({...task,private:true})) });
+    expect(await offered("both cleared")).toContain("Make follow-up");
   });
   it("keeps the note when it is not sure the line arrived", async () => {
     await draw(triage([says("m1", "user", "and this", { ...from("Ada"), steered: true, steerUnconfirmed: true })]));

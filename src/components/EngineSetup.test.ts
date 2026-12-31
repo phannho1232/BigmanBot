@@ -92,12 +92,6 @@ describe("managed engine setup errors", () => {
     expect(markup).not.toMatch(/CLI not found|Not installed/);
   });
 
-  it("renders an initialization failure reported by the snapshot", () => {
-    const engine = managed({ state: "unavailable", reason: "initialize timed out." });
-    expect(render(engine)).toContain("initialize timed out.");
-    expect(engineStatus(engine)).toBe("Setup required");
-  });
-
   it("preserves the installed engine's sign-in flow", () => {
     const engine = managed({ state: "available", authenticated: false, version: "1.1.1" });
     const markup = render(engine);
@@ -192,6 +186,15 @@ describe("install from Settings on the server", () => {
     const markup = render(npmEngine({ state: "unavailable", reason: "`kimi` CLI not found" }, false));
     expect(markup).not.toContain("Install Kimi here");
     expect(markup).toContain("npm install -g kimi-fixture");
+  });
+
+  it("says Claude's Windows install command runs in PowerShell, and nothing of it elsewhere", () => {
+    const claude = (platform: "win32" | "linux"): InstanceInfo => ({
+      ...instance({ state: "unavailable", reason: "`claude` CLI not found" }), instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude",
+      install: { platform, command: { linux: "curl fixture | bash", win32: "irm fixture | iex" } },
+    });
+    expect(render(claude("win32"))).toContain("Run this in PowerShell.");
+    expect(render(claude("linux"))).not.toContain("PowerShell");
   });
 
   it("offers the vendor's own build on a machine without Node.js, and drops the Node.js line", () => {

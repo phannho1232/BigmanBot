@@ -40,10 +40,10 @@ function valueOf(result: RemoteObject): unknown {
   return result.type === "undefined" ? undefined : result.description ?? null;
 }
 
-function checkSize(value: unknown): unknown {
+function checkSize(value: unknown, maximumBytes = MAX_RESULT_BYTES): unknown {
   const bytes = Buffer.byteLength(JSON.stringify(value ?? null) ?? "null", "utf8");
-  if (bytes > MAX_RESULT_BYTES) {
-    throw new DriverError("result-too-large", `Evaluation result is ${bytes} bytes; the limit is ${MAX_RESULT_BYTES}.`, { maximumBytes: MAX_RESULT_BYTES });
+  if (bytes > maximumBytes) {
+    throw new DriverError("result-too-large", `Evaluation result is ${bytes} bytes; the limit is ${maximumBytes}.`, { maximumBytes });
   }
   return value;
 }
@@ -70,6 +70,7 @@ export interface EvaluateOptions {
   frameId?: string;
   timeoutMs?: number;
   awaitPromise?: boolean;
+  pageJsonSave?: boolean;
 }
 
 /** An agent's expression. The isolated world sees the DOM but not page globals; the page world is observable by page scripts. */
@@ -85,7 +86,7 @@ export async function evaluate(frames: FrameTree, expression: string, options: E
       withDeadline(session, session.send<EvaluationResult>("Runtime.evaluate", { expression, contextId, awaitPromise, returnByValue: true }, { timeoutMs: timeoutMs + SETTLE_MS }), timeoutMs))
     : await evaluateInPageWorld(frames, frameId, expression, awaitPromise, timeoutMs);
   if (result.exceptionDetails) throw new DriverError("execution", exceptionText(result.exceptionDetails));
-  return checkSize(valueOf(result.result));
+  return checkSize(valueOf(result.result), options.pageJsonSave ? 2 * 1024 * 1024 + 128 : MAX_RESULT_BYTES);
 }
 
 async function evaluateInPageWorld(frames: FrameTree, frameId: string, expression: string, awaitPromise: boolean, timeoutMs: number): Promise<EvaluationResult> {

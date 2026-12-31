@@ -17,6 +17,7 @@ export const HOST_E2E: Readonly<Record<string, string>> = {
   "server/headless-cli.e2e.test.ts": "the omb command line as a real process on each OS",
   "server/host-lazy-claim.e2e.test.ts": "Auto on the person's own desktop, which only macOS and Windows have",
   "server/long-running-chief.e2e.test.ts": "a teammate's screen call on the person's own desktop, macOS and Windows only",
+  "server/move-code-cloud.e2e.test.ts": "a project's checkout made, put in its place and worked in by the OS's own Git and file system",
   "server/portable-hermes.e2e.test.ts": "a portable Hermes install's launcher shims, which only Windows has",
   "server/room-roots.e2e.test.ts": "the host desktop fallback, macOS and Windows only",
   "server/runtime-roots.e2e.test.ts": "the host desktop fallback, macOS and Windows only",
@@ -26,6 +27,7 @@ export const HOST_E2E: Readonly<Record<string, string>> = {
   "server/shared-computers.e2e.test.ts": "PowerShell commands and Windows process trees on a shared computer",
   "server/speech-generation.e2e.test.ts": "a voiceover in the Mac's own system voice, measured from the file",
   "server/surface-pins.e2e.test.ts": "the desktop's own computer connection, validated per OS and absent on Linux",
+  "server/testing/test-server-contacts.e2e.test.ts": "the tests' server bundle, which each host builds from its own paths",
   "server/voice-notes.e2e.test.ts": "the built-in Mac voices",
 };
 

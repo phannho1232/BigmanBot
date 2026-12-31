@@ -25,6 +25,22 @@ describe("the sign-in allow-list", () => {
 });
 
 describe("the exchange with the control plane", () => {
+  it("does not request an account code for paired voice without a local mail server", async () => {
+    const stub = await startControlPlaneStub();
+    try {
+      const signIn = createEmailSignIn({
+        allow: { admins: ["her@example.test"], members: [] },
+        env: { OMB_CONTROL_PLANE_URL: stub.url },
+      });
+      const email = "her@example.test";
+      expect(await signIn.start(email, "desktop:0123456789abcdef0123456789abcdef")).toMatchObject({ ok: false, status: 404 });
+      expect(stub.calls).toEqual([]);
+      expect(await signIn.start(email, "desktop:5199")).toEqual({ ok: true });
+    } finally {
+      await stub.close();
+    }
+  });
+
   it("sends a code only to welcome addresses, turns the right code into scopes, and explains the wrong one", async () => {
     const stub = await startControlPlaneStub();
     try {
@@ -51,6 +67,29 @@ describe("the exchange with the control plane", () => {
       expect(member).toMatchObject({ ok: true, scopes: ["client"] });
       await new Promise((r) => setTimeout(r, 50));
       expect(stub.calls.filter((call) => call === "POST /api/auth/sign-out").length).toBe(2);
+    } finally {
+      await stub.close();
+    }
+  });
+
+  it("says when no code was sent, and until when to wait", async () => {
+    const stub = await startControlPlaneStub();
+    try {
+      const signIn = createEmailSignIn({ allow: { admins: ["her@example.test"], members: [] }, env: { ...process.env, OMB_CONTROL_PLANE_URL: stub.url } });
+      stub.codeRefusals.push(
+        { status: 429, error: "rate_limited", retryAfter: 600 },
+        { status: 429, error: "rate_limited" },
+        { status: 503, error: "email_not_sent" },
+      );
+      const before = Date.now();
+      const limited = await signIn.start("her@example.test");
+      expect(limited).toMatchObject({ ok: false, status: 429, errorKey: "serverError.email.sendLimited", errorParams: { until: expect.any(Number) } });
+      const until = limited.ok ? 0 : Number(limited.errorParams?.until);
+      expect(until).toBeGreaterThanOrEqual(before + 600_000);
+      expect(until).toBeLessThanOrEqual(Date.now() + 600_000);
+      expect(await signIn.start("her@example.test")).toMatchObject({ ok: false, status: 429, errorKey: "serverError.email.tooMany" });
+      expect(await signIn.start("her@example.test")).toMatchObject({ ok: false, status: 502, errorKey: "serverError.email.notSent" });
+      expect(await signIn.start("her@example.test")).toEqual({ ok: true });
     } finally {
       await stub.close();
     }

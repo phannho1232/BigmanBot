@@ -146,6 +146,39 @@ it("never presents a refresh token it already sent, so a rotating server does no
   expect(manager.authState("docs", resource)).toBe("needs-sign-in");
 });
 
+it("ends the refused sign-in when a joined proactive refresh loses its reply", async () => {
+  manager.adopt("docs", resource, record("short", Date.now() + 30_000), () => true);
+  const first = manager.accessToken("docs", resource);
+  const request = await nextRequest();
+  const refused = manager.tokenRefused("docs", resource, "short-access");
+  request.response.destroy();
+  await first;
+  expect(await refused).toBe("ended");
+  expect(manager.authState("docs", resource)).toBe("needs-sign-in");
+  expect(await manager.accessToken("docs", resource)).toBeNull();
+  expect(requests).toHaveLength(0);
+});
+
+it("keeps using an unexpired access token after losing the refresh response", async () => {
+  manager.adopt("docs", resource, record("short", Date.now() + 30_000), () => true);
+  const first = manager.accessToken("docs", resource);
+  const request = await nextRequest();
+  expect(request.form.get("refresh_token")).toBe("short-refresh");
+  request.response.destroy();
+  expect(await first).toBe("short-access");
+
+  const restarted = new McpOAuthManager({ file: join(directory, "oauth.json") });
+  try {
+    expect(await restarted.accessToken("docs", resource)).toBe("short-access");
+    expect(restarted.authState("docs", resource)).toBe("signed-in");
+    expect(await restarted.tokenRefused("docs", resource, "short-access")).toBe("ended");
+    expect(restarted.authState("docs", resource)).toBe("needs-sign-in");
+    expect(requests).toHaveLength(0);
+  } finally {
+    restarted.dispose();
+  }
+});
+
 it("ends the sign-in rather than sending again a refresh token an oversized 200 may have replaced", async () => {
   // The reply cannot be read here, but the server did answer: one that replaces its refresh token has rotated it already,
   // and presenting the old one again is the replay that revokes a grant. A server that keeps its token (the person's own
@@ -267,4 +300,41 @@ it("signs out immediately and keeps a later sign-in when revocation completes", 
   reply(revocation, 200, {});
   await signingOut;
   expect(await manager.accessToken("docs", resource)).toBe("replacement-access");
+});
+
+it("takes a newer token for a refusal of the one before it, and joins a renewal under way instead of starting another", async () => {
+  manager.adopt("docs", resource, record("old", Date.now() + 3_600_000), () => true);
+  const refused = manager.tokenRefused("docs", resource, "old-access");
+  const request = await nextRequest();
+  const joined = manager.tokenRefused("docs", resource, "old-access");
+  reply(request, 200, { access_token: "new-access", refresh_token: "new-refresh", expires_in: 3600 });
+  expect(await Promise.all([refused, joined])).toEqual(["refreshed", "refreshed"]);
+  expect(await manager.tokenRefused("docs", resource, "old-access")).toBe("refreshed");
+  expect(await manager.tokenRefused("docs", resource, "new-access"), "refused right after a renewal").toBe("again");
+  expect(requests).toHaveLength(0);
+  expect(events).toEqual(["refreshed"]);
+});
+
+it("tries again on the next refusal when the sign-in service did not answer the last one", async () => {
+  manager.adopt("docs", resource, record("old", Date.now() + 3_600_000), () => true);
+  const refused = manager.tokenRefused("docs", resource);
+  reply(await nextRequest(), 503, { error: "temporarily_unavailable" });
+  expect(await refused).toBe("unknown");
+  const again = manager.tokenRefused("docs", resource);
+  reply(await nextRequest(), 200, { access_token: "new-access", refresh_token: "new-refresh", expires_in: 3600 });
+  expect(await again).toBe("refreshed");
+});
+
+it("knows one sign-in through its renewals, and the next one from it", async () => {
+  expect(manager.renewableSince("docs", resource, "old-access"), "signed in before the time was kept").toBe(0);
+  manager.adopt("docs", resource, { ...record("old"), signedInAt: 5 }, () => true);
+  const pending = manager.accessToken("docs", resource);
+  reply(await nextRequest(), 200, { access_token: "new-access", refresh_token: "new-refresh", expires_in: 3600 });
+  expect(await pending).toBe("new-access");
+  expect(manager.renewableSince("docs", resource, "new-access")).toBe(5);
+  expect(manager.renewableSince("docs", resource, "old-access"), "a token it no longer holds").toBeNull();
+  expect(manager.renewableSince("other", resource, "new-access")).toBeNull();
+
+  manager.adopt("docs", resource, { ...record("fixed"), tokens: { access: "fixed-access" } }, () => true);
+  expect(manager.renewableSince("docs", resource, "fixed-access"), "nothing to renew it with").toBeNull();
 });

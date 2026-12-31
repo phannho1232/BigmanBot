@@ -35,7 +35,7 @@ import { allowsTool, canUseMcpServer, type ToolScope } from "../../shared/tool-s
 
 type Bot = { id: string; name: string; connectorTools?: Parameters<typeof Composio.mcpIntegration>[1]["connectorTools"]; connectorScopes?: ConnectorScopes; composio?: boolean; toolScope?: ToolScope };
 type Integration = { command: string; args: string[]; env: Record<string, string> };
-type McpBot = { id: string; name: string; mcpServers?: string[] };
+type McpBot = { id: string; name: string; mcpServers?: string[]; mcpOptIns?: string[] };
 
 export interface TeamConnectionsHostDeps {
   team: CloudTeam | null;
@@ -121,6 +121,9 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
    * a value in the team's configuration can't be `person`. */
   const personalServer = (server: StoredMcpServer): server is StoredRemoteMcpServer =>
     isRemoteMcpServer(server) && !server.runsOn && !sendsCredentials(server);
+  /** Whether a server that nobody chose a scope for becomes each person's own as it is added. */
+  const startsPersonal = (name: string, server: StoredMcpServer): boolean =>
+    Boolean(team) && !scopes.recorded("mcp", name) && personalServer(server) && (Boolean(server.oauth) || Object.keys(server.headers).length === 1);
   const claimNew = (kind: "app" | "mcp", id: string) => {
     if (scopes.claimNew(kind, id)) console.log(`[team connections] ${id} (${kind}) is new here: each person connects their own`);
   };
@@ -308,6 +311,7 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
     people,
     personApps,
     personMcp,
+    memberActive: (person: string) => Boolean(rosterEntry(person)),
     link,
     turnPerson,
     nameOf,
@@ -518,6 +522,15 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
       return out;
     },
 
+    /** The sign-in a turn uses for a URL server (the conversation's latest turn when none is named): the team's, or a
+     * member's own (`person`) for a server each person connects, in a turn that acts for them. Null without one. */
+    turnMcpOAuth(threadId: string, generation: string | undefined, name: string, url: string): { oauth: McpOAuthManager; person: string | null } | null {
+      const own = personMcp().includes(name), person = own ? turnPerson(threadId, generation) : null;
+      if (own && !person) return null;
+      const oauth = person ? people.oauth(person) : deps.mcpOAuth;
+      return oauth.authState(name, url) === "signed-in" ? { oauth, person } : null;
+    },
+
     /** The bot's servers with no conversation in view (the setup preview, approval keys, chat apps): the team's only. */
     engineMcp(bot: McpBot): Record<string, McpServerSpec> {
       return withoutPendingSignIn(without(deps.botMcp(bot), personMcp()), deps.mcpOAuth);
@@ -583,9 +596,11 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
       return app && person && theirs(person) ? { whose: { person: nameOf(person), app } } : {};
     },
 
+    startsPersonal,
+
     /** An MCP server was added: one that needs a credential from each person is `person` from the start. */
     serverAdded(name: string, server: StoredMcpServer): void {
-      if (team && personalServer(server) && (server.oauth || Object.keys(server.headers).length === 1)) claimNew("mcp", name);
+      if (startsPersonal(name, server)) claimNew("mcp", name);
     },
 
     /** An MCP server was removed: every person's key and sign-in for it go, and it is new if re-added. */

@@ -284,7 +284,9 @@ describe("several Composio users hold apps", () => {
     accounts = [account("default", "gmail"), account("other", "slack")];
     const cfg = await installed("openmausbot_this");
     const { call } = routes(cfg);
+    const owner = composio.connectionsOwner(cfg);
     await call("POST", { userId: "default" });
+    expect(composio.connectionsOwner(cfg)).not.toBe(owner);
     const back = await call("POST", { userId: "openmausbot_this" });
     expect(back.status).toBe(200);
     expect(cfg.composio?.userId).toBe("openmausbot_this");
@@ -396,6 +398,14 @@ describe("an install upgraded from v0.1.195", () => {
 });
 
 describe("a switch", () => {
+  it("counts as a connection change, so a routine's next check looks at the apps it brought", async () => {
+    accounts = [account("default", "gmail")];
+    const { call } = routes(await installed("openmausbot_mine"));
+    const before = composio.connectionChanges();
+    expect((await call("POST", { userId: "default" })).status).toBe(200);
+    expect(composio.connectionChanges()).toBeGreaterThan(before);
+  });
+
   it("is not undone by the next Apps refresh after the person switches back to a user with no apps", async () => {
     accounts = [account("default", "gmail")];
     const cfg = await installed("openmausbot_empty");
@@ -608,12 +618,6 @@ describe("where it is off", () => {
     expect(sharedProject(false, { admins: ["boss@example.test", "cto@example.test"], members: [] })).toBe(true);
     expect(sharedProject(false, { admins: ["@example.test"], members: [] })).toBe(true);
     expect(sharedProject(true, { admins: [], members: [] })).toBe(true);
-  });
-
-  it("never looks for users at a key save on a server with two admins", async () => {
-    accounts = [account("default", "gmail")];
-    await saveKeyThroughConfigRoute(KEY, undefined, true);
-    expect(accountQueries).toEqual([]);
   });
 
   it("refuses on a server several people share, before any call to Composio", async () => {

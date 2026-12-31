@@ -54,6 +54,7 @@ import { WorkspaceBackupRecovery } from "@/components/WorkspaceBackupRecovery";
 import { NotificationRail, NotificationsPanel } from "@/components/NotificationsPanel";
 import { useNotificationFeed } from "@/lib/notification-preferences";
 import { UpdateBanner } from "@/components/UpdateBanner";
+import { UpdatePopup } from "@/components/UpdatePopup";
 import { CliLoginCard } from "@/components/CliLoginCard";
 import { ExtensionLoginCard } from "@/components/ExtensionLoginCard";
 import { AppGrantNotice } from "@/components/AppGrantPrompt";
@@ -70,7 +71,6 @@ import { needsYouVersion, useTeamPeopleLoader } from "@/state/team-people";
 import { newChatBot } from "@/state/new-chat";
 import { useTeamPresence } from "@/state/team-presence";
 import { closeInbox, inboxVersion, useInboxLoader, useInboxPanel, useInboxReady } from "@/state/inbox";
-import { PlacesRail } from "@/components/PlacesRail";
 import { RailFootRelay } from "@/components/RailFoot";
 import { NewLocalFromMenu } from "@/components/PlaceAddSheet";
 import { CloudHowTo } from "@/components/CloudHowTo";
@@ -117,6 +117,7 @@ import { AppPreviewPanel } from "@/components/published-apps/AppPreviewPanel";
 import { FilePreviewPanel } from "@/components/FilePreviewPanel";
 import { refreshPublishedApps } from "@/lib/own-published-apps";
 import { serverFetch } from "@/lib/relay-server";
+import { followUnsentSender } from "@/lib/unsent-sender";
 import { replaceUrl } from "@/lib/replace-url";
 import { api } from "@/state/api";
 
@@ -127,7 +128,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     config, bots, groups, notifications, forkPanel, hydrated, connected, cloudAdd,
     activeView, directPeer, selectedId, newChat, pluginsOpen, settingsOpen, notificationsOpen,
     computerOpen, inspectorOpen, activityOpen, routinesFocus, instances,
-    shortcutsOpen, webPanelId, appSettingsOpen, notice, skillsFocusBotId,
+    shortcutsOpen, webPanelId, appSettingsOpen, notice, skillsFinder,
   } = useStoreSelector((s) => ({
     config: s.config,
     bots: s.bots,
@@ -138,7 +139,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     connected: s.connected,
     cloudAdd: s.cloudAdd,
     activeView: s.activeView, directPeer: s.directPeer,
-    skillsFocusBotId: s.skillsFocusBotId,
+    skillsFinder: s.skillsFinder,
     selectedId: s.selectedId,
     newChat: s.newChat,
     pluginsOpen: s.pluginsOpen,
@@ -217,8 +218,14 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     dispatch(phonePairingSettingsAction());
   }, [dispatch]);
   useConnectLink(dispatch, config);
-  useExternalChatLinks({ hydrated, read: store.state }, dispatch);
-  useDesktopNotificationOpens({ hydrated, read: store.state }, dispatch);
+  const finderBack = useRef<((leaving?: boolean) => void) | null>(null);
+  const dismissFinder = useCallback((leaving?: boolean) => {
+    if (finderBack.current) finderBack.current(leaving);
+    else dispatch({ type: "closeSkills" });
+  }, [dispatch]);
+  const leaveFinder = useCallback(() => dismissFinder(true), [dismissFinder]);
+  useExternalChatLinks({ hydrated, read: store.state }, dispatch, leaveFinder);
+  useDesktopNotificationOpens({ hydrated, read: store.state }, dispatch, leaveFinder);
   useNewBotFromOtherPlace(hydrated === true, useCallback(() => dispatch({ type: "newBot" }), [dispatch]));
   usePresence({ hydrated, language: config?.language, read: store.state }, dispatch);
   usePageLanguage(effectiveLanguage(useLanguageChoice(), config?.language), true);
@@ -250,7 +257,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const closeDrawer = useCallback(() => { hideDrawer(); menuButtonRef.current?.focus(); }, [hideDrawer]);
   const notificationFeed = useNotificationFeed() && !remoteClient;
   const advanced = useAdvancedMode(), skillBurger = useFeature("skillBurger");
-  useTeamPresence({ activeView, selectedId, bots, groups, newChat, feed: roomFeed, panel: sidebarInline || roomFeed ? forkPanel : null });
+  useTeamPresence({ activeView, selectedId, bots, groups, newChat, skillsFinder, feed: roomFeed, panel: sidebarInline || roomFeed ? forkPanel : null });
   // A thread opened from a room's feed sits beside it while both fit, and takes the feed's place when they don't.
   const feedThreadFull = useFeedThreadFull(group && roomFeed && forkPanel?.kind === "group" && forkPanel.ownerId === group.id ? forkPanel.threadId : null);
   const roomPanelOpen = useRoomPanelShown({ group, state: { selectedId, activeView, settingsOpen }, simple: !advanced && !remoteClient });
@@ -270,6 +277,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const preview = activeView === "chat" && (appPreview !== null || filePreview !== null);
   const backPlace = { calendar: calendarFocus, drawerOpen, panelOpen, preview, appsPage: pluginsOpen, drawerSteps: drawerBackSteps };
   const stepBack = () => {
+    if (skillsFinder) return dismissFinder();
     const step = phoneBackStep(backPlace);
     if (step === "calendar") return dispatch({ type: "showRoutines", view: "list", botId: routinesFocus.botId });
     if (step === "apps-page") dispatch({ type: "togglePlugins", open: false });
@@ -310,7 +318,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing || shortcutsOpen) return;
+      if (e.defaultPrevented || e.isComposing || shortcutsOpen || skillsFinder) return;
       if (shouldOpenKeyboardShortcuts(e)) {
         e.preventDefault();
         dispatch({ type: "toggleShortcuts", open: true });
@@ -376,11 +384,11 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [bots, selectedId, activeView, shortcutsOpen, chatBot, showThreads, makesBots, dispatch]);
+  }, [bots, selectedId, activeView, shortcutsOpen, skillsFinder, chatBot, showThreads, makesBots, dispatch]);
 
   useThreadCycleKeys();
   usePanelKeys({ notifications: notificationTray, uncover: drawerOpen ? closeDrawer : hideDrawer });
-  useReadShownChatOnFocus();
+  useReadShownChatOnFocus(Boolean(skillsFinder));
   useEffect(() => {
     if (window.ogb?.setUnreadCount) window.ogb.setUnreadCount(unreadCount);
     else showBrowserUnread(unreadCount);
@@ -450,6 +458,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const nativeViewOverlayOpen =
     drawerOpen ||
     paletteOpen ||
+    Boolean(skillsFinder) ||
     settingsOpen ||
     computerOpen ||
     inspectorOpen ||
@@ -502,7 +511,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const strips = <>
     <UpdateBanner sidebarIndicator={framed || sidebarShown} />
     {shell ? <TeamStrip>{lines}</TeamStrip> : lines}
-    <LazyAppNotices quiet={paletteOpen || drawerOpen || Boolean(localVmWorkspaceBotId)} viewer={viewer} />
+    <LazyAppNotices quiet={paletteOpen || Boolean(skillsFinder) || drawerOpen || Boolean(localVmWorkspaceBotId)} viewer={viewer} />
     <CliLoginCard />
     <LazyCliUpdateCorner />
     <ExtensionLoginCard />
@@ -510,8 +519,10 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   if (!layoutKnown) return <div data-look="app" aria-busy="true" className="h-full bg-app" />;
   return (
     <div data-look="app" className={cn("flex h-full flex-col", framed && "bg-frame")} onClickCapture={drawerOpen ? noteDrawerAction : undefined} onKeyDownCapture={drawerOpen ? noteDrawerAction : undefined}>
-      <PhoneBack enabled={phoneLayout || (shell && touchScreen)} layered={shell} steps={phoneLayout ? phoneBackSteps(backPlace) : 0} onBack={stepBack} />
+      {/* The team layout counts Skills Finder with the other open dialogs. */}
+      <PhoneBack enabled={phoneLayout || (shell && touchScreen)} layered={shell} steps={(phoneLayout ? phoneBackSteps(backPlace) : 0) + (skillsFinder && !shell ? 1 : 0)} onBack={stepBack} />
       <WindowFrameBar notifications={notificationTray} sidebarUpdate={!advanced && sidebarShown} />
+      <UpdatePopup />
       <BotLimitPopup />
       <LazyConversationShareDialogs />
       <LazyPublishTemplateHost />
@@ -536,7 +547,6 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
           className="absolute inset-0 z-30 bg-black/50 md:hidden"
         />
       )}
-      {!calendarFocus && <PlacesRail />}
       <RailFootRelay />
       <NewLocalFromMenu />
       {/* A framed window: the sidebar sits on the frame with the top bar and the rail, one field in one colour, and the
@@ -563,8 +573,6 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         <WebPanelPage />
       ) : activeView === "skill-burgers" && skillBurger ? (
         <SkillBurgersPage />
-      ) : activeView === "skills" ? (
-        <SkillsFinderPage initialBotId={skillsFocusBotId} />
       ) : activeView === "published-apps" ? (
         <PublishedAppsPage />
       ) : activeView === "announcements" ? (
@@ -645,6 +653,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       </div>
       </div>
       {appSettingsOpen && <SettingsModal />}
+      {skillsFinder && <SkillsFinderPage backRef={finderBack} initialBotId={skillsFinder.botId} />}
       {cloudAddOpened.current && <CloudAddDialog />}
       <CloudHowTo />
       {shell ? <LazyTeamFirstRun viewer={viewer} /> : <CloudSetup viewer={viewer} welcomeShown={welcomeOnScreen} />}
@@ -705,6 +714,7 @@ function Application() {
   useEffect(() => {
     initAnalytics();
   }, []);
+  useEffect(followUnsentSender, []);
   const viewer = useWelcomeViewer();
   return (
     <DesktopCapabilitiesProvider>

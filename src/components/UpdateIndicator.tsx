@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { ArrowDown, ArrowDownToLine, Loader2, PackageOpen, RefreshCw, X } from "lucide-react";
 
@@ -11,6 +11,72 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { useDesktopCapabilities, windowFramed } from "./DesktopCapabilities";
+
+type CardSnapshot = {
+  open: boolean;
+  hosts: number;
+};
+
+let cardOpen = false;
+let cardHosts = 0;
+let cardDismissedVersion: string | null = null;
+let cardReturnFocusRef: React.RefObject<HTMLElement | null> | undefined;
+let cardSnapshot: CardSnapshot = { open: false, hosts: 0 };
+const cardListeners = new Set<() => void>();
+
+function publishCard() {
+  cardSnapshot = { open: cardOpen, hosts: cardHosts };
+  for (const listener of cardListeners) listener();
+}
+
+function subscribeCard(listener: () => void) {
+  cardListeners.add(listener);
+  return () => {
+    cardListeners.delete(listener);
+  };
+}
+
+export function openUpdateCard(returnFocusRef?: React.RefObject<HTMLElement | null>) {
+  cardReturnFocusRef = returnFocusRef;
+  if (cardOpen) return;
+  cardOpen = true;
+  publishCard();
+}
+
+export function closeUpdateCard(dismissVersion?: string) {
+  if (typeof dismissVersion === "string" && dismissVersion.length > 0) {
+    cardDismissedVersion = dismissVersion;
+  }
+  if (!cardOpen && !cardReturnFocusRef) return;
+  cardOpen = false;
+  cardReturnFocusRef = undefined;
+  publishCard();
+}
+
+export function isUpdateVersionDismissed(version: string): boolean {
+  return cardDismissedVersion === version;
+}
+
+export function useUpdateCardState() {
+  const snap = useSyncExternalStore(subscribeCard, () => cardSnapshot, () => cardSnapshot);
+  return { open: snap.open, hosted: snap.hosts > 0, returnFocusRef: cardReturnFocusRef };
+}
+
+export function useUpdateCardHost() {
+  useEffect(() => {
+    cardHosts += 1;
+    publishCard();
+    return () => {
+      cardHosts = Math.max(0, cardHosts - 1);
+      if (cardHosts === 0) {
+        cardOpen = false;
+        cardDismissedVersion = null;
+        cardReturnFocusRef = undefined;
+      }
+      publishCard();
+    };
+  }, []);
+}
 
 export function updateIndicatorShown(state: UpdaterState | null): boolean {
   return Boolean(state && ["downloading", "preparing", "downloaded", "installing"].includes(state.status));
@@ -36,15 +102,21 @@ export function UpdateIndicator({ className, bar }: { className?: string; bar?: 
   const state = useUpdaterState();
   const framed = windowFramed(useDesktopCapabilities().capabilities);
   const advanced = useAdvancedMode();
-  const [open, setOpen] = useState(false);
+  const { open, hosted } = useUpdateCardState();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const settled = !state || state.status === "idle" || state.status === "checking" || state.status === "handed-off";
   useEffect(() => {
-    if (settled) setOpen(false);
-  }, [settled]);
+    if (settled && !hosted) closeUpdateCard();
+  }, [hosted, settled]);
+  useEffect(() => () => {
+    if (cardHosts === 0) closeUpdateCard();
+  }, []);
+  const localCard = !hosted && open && !settled && state
+    ? <UpdateCard state={state} onClose={closeUpdateCard} returnFocusRef={buttonRef} />
+    : null;
   if (framed && advanced && bar === undefined) return null;
   if (!state || !updateIndicatorShown(state)) {
-    return open && !settled ? <UpdateCard state={state} onClose={() => setOpen(false)} returnFocusRef={buttonRef} /> : null;
+    return localCard;
   }
   const label = updateIndicatorLabel(state);
   const ready = state.status === "downloaded";
@@ -57,12 +129,12 @@ export function UpdateIndicator({ className, bar }: { className?: string; bar?: 
         aria-label={label}
         aria-haspopup="dialog"
         title={label}
-        onClick={() => setOpen(true)}
+        onClick={() => openUpdateCard(buttonRef)}
         className={cn(bar, "text-accent hover:text-accent", className)}
       >
         <ArrowDownToLine size={15} strokeWidth={2} aria-hidden className={cn(!ready && "animate-pulse motion-reduce:animate-none")} />
       </button>
-      {open && <UpdateCard state={state} onClose={() => setOpen(false)} returnFocusRef={buttonRef} />}
+      {localCard}
     </>
   );
   if (!advanced) return (
@@ -74,13 +146,13 @@ export function UpdateIndicator({ className, bar }: { className?: string; bar?: 
         aria-label={label}
         aria-haspopup="dialog"
         title={label}
-        onClick={() => setOpen(true)}
+        onClick={() => openUpdateCard(buttonRef)}
         style={botButtonStyle("blue")}
         className={cn(BOT_BUTTON, "flex size-9 shrink-0 items-center justify-center rounded-full shadow-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus", !ready && "animate-pulse motion-reduce:animate-none")}
       >
         <ArrowDown size={18} strokeWidth={2.25} aria-hidden />
       </button>
-      {open && <UpdateCard state={state} onClose={() => setOpen(false)} returnFocusRef={buttonRef} />}
+      {localCard}
     </>
   );
   return (
@@ -94,14 +166,14 @@ export function UpdateIndicator({ className, bar }: { className?: string; bar?: 
         aria-label={label}
         aria-haspopup="dialog"
         title={label}
-        onClick={() => setOpen(true)}
+        onClick={() => openUpdateCard(buttonRef)}
         className={cn(
           "relative flex size-7 shrink-0 items-center justify-center rounded-full bg-white text-neutral-900 shadow-sm ring-1 ring-black/10 transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
         )}
       >
         <ArrowDown size={16} strokeWidth={2.25} aria-hidden className={cn(!ready && "animate-pulse motion-reduce:animate-none")} />
       </button>
-      {open && <UpdateCard state={state} onClose={() => setOpen(false)} returnFocusRef={buttonRef} />}
+      {localCard}
     </div>
   );
 }

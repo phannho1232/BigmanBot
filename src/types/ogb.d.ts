@@ -200,6 +200,8 @@ const __APP_VERSION__: string;
        * the page beside it comes from main), and the button on the page beside it that hides and shows it. */
       rail?: import("../../electron/chrome-rail.mjs").ChromeRailBridge;
       workspaces?: {
+        /** The current origin's in-memory snapshot. Reading requires a server-confirmed key and content digest. */
+        warm?: (action: "validator" | "read" | "save" | "drop", key?: string, value?: string) => Promise<string | null>;
         /** `color`: a saved server's colour name (its owner chose it while setting the Cloud up); `home`: this window's
          * home is this Cloud, so there is nothing to switch to; `localPath`: a local workspace's folder, absent for This
          * computer's own; `profile`: this computer's page is a profile of its own (This Mac), by its id, and
@@ -720,6 +722,8 @@ export interface CompanionAccountState {
   email?: string;
   endpoint?: string;
   message?: string;
+  /** When the refusal in `message` ends (ms since the epoch); both are gone once it has passed. */
+  retryAt?: number;
   /** The HTTPS address was given back after 30 days with no paired phone
    * seen. Opening the phone page calls prepare(), which brings it back. */
   paused?: boolean;

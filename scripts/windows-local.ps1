@@ -11,8 +11,9 @@ $DataDir = if ($env:OMB_DATA_DIR) { $env:OMB_DATA_DIR } else { Join-Path $HOME "
 $LogsDir = Join-Path $DataDir "logs"
 $OutLog = Join-Path $LogsDir "bigman-web.out.log"
 $ErrLog = Join-Path $LogsDir "bigman-web.err.log"
-$StartupVbs = Join-Path ([Environment]::GetFolderPath("Startup")) "BigmanBot.vbs"
-$DesktopLnk = Join-Path ([Environment]::GetFolderPath("Desktop")) "Bigman Bot.lnk"
+if ($Action -in "status", "autostart-on", "autostart-off") {
+  $StartupVbs = Join-Path ([Environment]::GetFolderPath("Startup")) "BigmanBot.vbs"
+}
 $LauncherVbs = Join-Path $RepoRoot "scripts\launch-bigman.vbs"
 
 function Resolve-Node24 {
@@ -38,26 +39,32 @@ function Get-ServerHealth {
   }
 }
 
+function Get-BigmanListener {
+  $owners = @(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue |
+    Select-Object -ExpandProperty OwningProcess -Unique)
+  if (!$owners.Count) { return }
+  $refusal = "Port $Port is in use. Cannot verify this BigmanBot instance. No process was stopped."
+  if ($owners.Count -ne 1 -or $owners[0] -le 4) { throw $refusal }
+  $process = Get-Process -Id $owners[0] -ErrorAction Stop
+  $null = $process.Handle
+  $child = Get-CimInstance Win32_Process -Filter "ProcessId = $($process.Id)"
+  if (!$child -or $child.Name -ne "node.exe" -or !$child.ExecutablePath -or $child.ParentProcessId -le 4) { throw $refusal }
+  $parent = Get-CimInstance Win32_Process -Filter "ProcessId = $($child.ParentProcessId)"
+  $node = [regex]::Escape($child.ExecutablePath)
+  $server = [regex]::Escape((Join-Path $RepoRoot "dist-server\index.js"))
+  $cli = [regex]::Escape((Join-Path $RepoRoot "dist-server\openmausbot.js"))
+  if (!$parent -or $parent.ExecutablePath -ne $child.ExecutablePath -or $parent.CreationDate -gt $child.CreationDate -or
+      $child.CommandLine -notmatch ('^"?' + $node + '"?\s+"?' + $server + '"?\s*$') -or
+      $parent.CommandLine -notmatch ('^"?' + $node + '"?\s+"?' + $cli + '"?\s+serve\s+--port\s+' + $Port + '\s+--no-pair\s+--local\s*$') -or
+      $process.HasExited) { throw $refusal }
+  return $process
+}
+
 function Stop-BigmanServer {
-  $conns = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
-  foreach ($conn in $conns) {
-    if ($conn.OwningProcess -gt 4) {
-      $proc = Get-CimInstance Win32_Process -Filter "ProcessId = $($conn.OwningProcess)" -ErrorAction SilentlyContinue
-      if ($proc -and $proc.ParentProcessId -gt 4) {
-        $parent = Get-CimInstance Win32_Process -Filter "ProcessId = $($proc.ParentProcessId)" -ErrorAction SilentlyContinue
-        if ($parent -and $parent.Name -eq "node.exe" -and $parent.CommandLine -like "*openmausbot*") {
-          & taskkill /PID $parent.ProcessId /T /F | Out-Null
-          continue
-        }
-      }
-      & taskkill /PID $conn.OwningProcess /T /F | Out-Null
-    }
-  }
-  $deadline = (Get-Date).AddSeconds(8)
-  while ((Get-Date) -lt $deadline) {
-    if (-not (Get-ServerHealth)) { return }
-    Start-Sleep -Milliseconds 200
-  }
+  $process = Get-BigmanListener
+  if (!$process) { return }
+  $process.Kill()
+  if (!$process.WaitForExit(8000)) { throw "Bigman Bot did not stop on port $Port." }
 }
 
 function Open-BigmanBrowser([string]$NodeExe, [string]$CliJs) {
@@ -85,14 +92,13 @@ function Start-BigmanServer {
     throw "Production build missing ($cliJs or $uiHtml). Run 'pnpm build && pnpm build:server' first."
   }
 
-  $health = Get-ServerHealth
-  if ($health -and $health.static -eq $true) {
+  $listener = Get-BigmanListener
+  if ($listener) {
+    $health = Get-ServerHealth
+    if (!$health -or $health.static -ne $true) { throw "Bigman Bot on port $Port is not ready." }
     if (-not $NoBrowser) { Open-BigmanBrowser -NodeExe $nodeExe -CliJs $cliJs }
     Write-Output "Bigman Bot is running at http://127.0.0.1:$Port/"
     return
-  }
-  if ($health) {
-    Stop-BigmanServer
   }
 
   New-Item -ItemType Directory -Force -Path $LogsDir | Out-Null
@@ -116,7 +122,7 @@ function Start-BigmanServer {
   $ready = $false
   while ((Get-Date) -lt $deadline) {
     $check = Get-ServerHealth
-    if ($check -and $check.static -eq $true) {
+    if ($check -and $check.static -eq $true -and (Get-BigmanListener)) {
       $ready = $true
       break
     }
@@ -169,6 +175,7 @@ switch ($Action) {
     Write-Output "Disabled Windows login auto-start."
   }
   "desktop-shortcut" {
+    $DesktopLnk = Join-Path ([Environment]::GetFolderPath("Desktop")) "Bigman Bot.lnk"
     $wsh = New-Object -ComObject WScript.Shell
     $sc = $wsh.CreateShortcut($DesktopLnk)
     $sc.TargetPath = "wscript.exe"

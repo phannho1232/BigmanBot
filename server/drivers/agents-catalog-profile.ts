@@ -15,6 +15,7 @@ export interface CatalogProfile {
   /** A treg key or a Cloud plan's research credential is held and this bot's research switch is on: x_search is mounted.
    * Absent means off. */
   xResearch?: boolean;
+  twoCaptcha?: boolean;
   /** As xResearch, and research works for that credential (the person's treg key, or a plan whose relay has research
    * on): research_search, research_endpoint and research_call are mounted too. Absent means off. */
   research?: boolean;
@@ -35,6 +36,9 @@ export interface CatalogProfile {
   /** A direct chat whose bot may pick where it works (Works on is not Off and no team computer is its own): select_computer
    * is mounted, and the harness refuses a pick on any turn but a person's own message. */
   computerSelection?: boolean;
+  /** A bot's own chat with its person, for a bot that can move by itself: ask_to_move is mounted. "offer": for one that
+   * can't, on the person's computer, in its short form. Absent means off. */
+  moveAsk?: boolean | "offer";
   /** This server can give a bot a Local VM: a supported container runtime is installed on the host.
    * Absent means it can. */
   localVm?: boolean;
@@ -48,10 +52,14 @@ export interface CatalogProfile {
   /** Hindsight is on with a working key for this conversation, and the bot's memory is on: hindsight_recall, hindsight_reflect and
    * hindsight_retain are mounted. Absent means off. */
   hindsight?: boolean;
+  /** The owner has a phone bots may ring, Live calls are set up, not a Team Cloud and not a room: call_phone is mounted. */
+  callPhone?: boolean;
   /** A cloud computer can be had here (Boat): the meeting tools and reset_cloud_computer are mounted. */
   meetings?: boolean;
   /** The plan's included app hosting reaches this server: publish_app is mounted. */
   appHosting?: boolean;
+  /** features.inlinePages: show_html carries the reply layout guide and its check. Absent means off. */
+  inlinePages?: boolean;
   /** The tool groups this bot's person turned off: none of their tools is mounted. */
   toolsOff?: readonly ToolGroup[];
 }
@@ -64,6 +72,7 @@ export function catalogProfileFromEnv(env: NodeJS.ProcessEnv): CatalogProfile {
     sharedComputers: env.OMB_SHARED_COMPUTERS_ENABLED === "1",
     voiceNotes: env.OMB_VOICE_NOTES === "1",
     speech: env.OMB_SPEECH === "1",
+    ...(env.OMB_TWO_CAPTCHA === "1" ? { twoCaptcha: true } : {}),
     xResearch: env.OMB_X_RESEARCH === "1",
     research: env.OMB_RESEARCH === "1",
     cloudHome: env.OMB_CLOUD_HOME === "1",
@@ -75,14 +84,17 @@ export function catalogProfileFromEnv(env: NodeJS.ProcessEnv): CatalogProfile {
     board: env.OMB_TEAM_BOARD === "1",
     mausbot: env.OMB_MAUSBOT === "1",
     computerSelection: env.OMB_COMPUTER_SELECTION === "1",
+    moveAsk: env.OMB_MOVE_ASK === "offer" ? "offer" : env.OMB_MOVE_ASK === "1",
     localVm: env.OMB_LOCAL_VM !== "0",
     room: env.OMB_ROOM === "1",
     roomMeeting: env.OMB_ROOM_MEETING === "1",
     imageGeneration: env.OMB_IMAGE_GENERATION === "1",
     videoGeneration: env.OMB_VIDEO_GENERATION === "1",
     hindsight: env.OMB_HINDSIGHT === "1",
+    callPhone: env.OMB_CALL_PHONE === "1",
     meetings: env.OMB_MEETINGS === "1",
     appHosting: env.OMB_APP_HOSTING === "1",
+    inlinePages: env.OMB_INLINE_PAGES === "1",
     toolsOff: toolsOffFromEnv(env.OMB_TOOLS_OFF),
   };
 }

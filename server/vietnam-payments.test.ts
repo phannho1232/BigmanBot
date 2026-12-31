@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +9,7 @@ import {
   disconnectVietQr,
   getVietnamPaymentsStatus,
   listSePayTransactions,
+  vietnamPaymentsPromptPart,
 } from "./vietnam-payments.ts";
 
 describe("vietnam-payments", () => {
@@ -22,6 +23,24 @@ describe("vietnam-payments", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("migrates legacy credentials without exposing them to the bot or status", async () => {
+    const file = tempStore();
+    const account = { bankId: "MB", accountNo: "123456", accountName: "TEST", apiKey: "private-vietqr-key" };
+    writeFileSync(file, JSON.stringify({
+      vietqr: account, vietqrAccounts: [account],
+      sepay: { apiToken: "private-sepay-key", accountLabel: "Test" },
+    }));
+    const status = getVietnamPaymentsStatus(file);
+    expect(status.vietqr.connected && status.sepay.connected).toBe(true);
+    const prompt = vietnamPaymentsPromptPart(file).text;
+    expect(prompt).toContain("/api/vietnam-payments/sepay/transactions");
+    expect(prompt).not.toContain("apiToken");
+    expect([prompt, JSON.stringify(status), readFileSync(file, "utf8")].join(" ")).not.toContain("private-");
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(Response.json({ transactions: [] }));
+    expect((await listSePayTransactions(5, file)).ok).toBe(true);
+    expect(fetch.mock.calls[0]?.[1]?.headers).toMatchObject({ Authorization: "Bearer private-sepay-key" });
   });
 
   it("validates multiple VietQR bank accounts and disconnects individual accounts in isolated storage", async () => {

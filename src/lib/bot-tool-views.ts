@@ -32,7 +32,7 @@ export const BOT_TOOL_VIEWS: readonly BotToolViewDefinition[] = [
   {
     id: "koc-booking",
     skillName: "koc-studio-sync",
-    defaultToTool: true,
+    defaultToTool: false,
     matchesBot(bot) {
       const soul = bot.soul ?? "";
       return soul.includes("koc-studio-sync") || soul.includes("koc-studio.mjs");
@@ -41,7 +41,7 @@ export const BOT_TOOL_VIEWS: readonly BotToolViewDefinition[] = [
   {
     id: "warehouse-management",
     skillName: "warehouse-studio-sync",
-    defaultToTool: true,
+    defaultToTool: false,
     matchesBot(bot) {
       const soul = bot.soul ?? "";
       return soul.includes("warehouse-studio-sync") || soul.includes("warehouse-studio.mjs");
@@ -50,7 +50,7 @@ export const BOT_TOOL_VIEWS: readonly BotToolViewDefinition[] = [
   {
     id: "daily-report",
     skillName: "report-studio-sync",
-    defaultToTool: true,
+    defaultToTool: false,
     matchesBot(bot) {
       const soul = bot.soul ?? "";
       return soul.includes("report-studio-sync") || soul.includes("report-studio.mjs");
@@ -59,7 +59,7 @@ export const BOT_TOOL_VIEWS: readonly BotToolViewDefinition[] = [
   {
     id: "customer-care",
     skillName: "cskh-studio-sync",
-    defaultToTool: true,
+    defaultToTool: false,
     matchesBot(bot) {
       const soul = bot.soul ?? "";
       return soul.includes("cskh-studio-sync") || soul.includes("cskh-studio.mjs");
@@ -68,7 +68,7 @@ export const BOT_TOOL_VIEWS: readonly BotToolViewDefinition[] = [
   {
     id: "ads-management",
     skillName: "ads-studio-sync",
-    defaultToTool: true,
+    defaultToTool: false,
     matchesBot(bot) {
       const soul = bot.soul ?? "";
       return soul.includes("ads-studio-sync") || soul.includes("ads-studio.mjs");
@@ -77,7 +77,7 @@ export const BOT_TOOL_VIEWS: readonly BotToolViewDefinition[] = [
   {
     id: "price-monitoring",
     skillName: "price-monitor-studio-sync",
-    defaultToTool: true,
+    defaultToTool: false,
     matchesBot(bot) {
       const soul = bot.soul ?? "";
       return soul.includes("price-monitor-studio-sync") || soul.includes("price-monitor-studio.mjs");

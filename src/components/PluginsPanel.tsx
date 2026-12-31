@@ -40,6 +40,7 @@ import { matchesCatalogSearch, SUGGESTED_SECTION_SIZE } from "../../shared/app-s
 import { TelegramConnection, useTelegram } from "./TelegramConnection";
 import { EmailCard } from "./EmailCard";
 import { ICloudCalendarCard } from "./ICloudCalendarCard";
+import { TwoCaptchaCard } from "./TwoCaptchaCard";
 import { PostizCard } from "./PostizCard";
 import { GOOGLE_CARD_SEARCH, GoogleCard } from "./GoogleCard";
 import { POSTIZ_CATALOG_CARD, POSTIZ_SEARCH } from "@/lib/postiz";
@@ -64,10 +65,7 @@ export { preloadConnectedApps, type ConnectorInventory } from "@/lib/connected-a
 
 const connectedOnlyCard = (slug: string): ToolkitCard => ({ slug, label: composioAppName(slug), blurb: "", logo: null, domain: null });
 
-export function disconnectAccountConfirmation(
-  service: string,
-  account: { id: string; alias?: string },
-) {
+export function disconnectAccountConfirmation(service: string, account: { id: string; alias?: string }) {
   const identity = account.alias ? `“${account.alias}” (${account.id})` : `“${account.id}”`;
   return t("connectors.disconnectConfirm", { identity, service });
 }
@@ -105,7 +103,7 @@ export function connectorSetupNotice(state: {
   if (state.setup === "needs-setup") {
     return { key: state.remoteClient ? "connectors.setupNeededRemote" : "connectors.setupNeeded", tone: "info" };
   }
-  return { key: "connectors.notConfigured", tone: "warning" };
+  return { key: state.setup === "service-retrying" ? "connectors.serviceRetrying" : "connectors.notConfigured", tone: "warning" };
 }
 
 export type AppsFilter = "all" | "connected" | "mcp";
@@ -404,6 +402,7 @@ export function PluginsPanel({ paged = false }: { paged?: boolean } = {}) {
   const [apiZaloPollEnabled, setApiZaloPollEnabled] = useState(true);
   const [apiZaloNotice, setApiZaloNotice] = useState<string | null>(null);
 
+  const [twoCaptchaConnected, setTwoCaptchaConnected] = useState<boolean | null>(null);
   const openConnectUrl = async (url: string) => {
     if (opening.current) return;
     const launch = reserveConnectionPage();
@@ -523,7 +522,7 @@ export function PluginsPanel({ paged = false }: { paged?: boolean } = {}) {
   const connectedHosted = HOSTED_MCP_APPS.filter((app) => hostedConnected?.[app.id]);
   const ownServers = mcpServers.filter((server) => ownMcpServer(server));
   const ownServerShown = (server: McpServerListing) => matchesCatalogSearch(`${server.name} ${isRemoteMcpListing(server) ? server.url : [server.command, ...server.args].join(" ")}`, search);
-  const connectedCount = Object.values(status).filter(hasActiveConnection).length + connectedHosted.length + ownServers.filter(mcpServerConnected).length + Number(emailConnected === true) + Number(githubSignedIn === true) + Number(xConnected === true) + Number(postizConnected === true) + Number(googleConnected === true) + Number(icloudConnected === true) + Number(telegram.status?.state === "connected") + connectedVnCount;
+  const connectedCount = Object.values(status).filter(hasActiveConnection).length + connectedHosted.length + ownServers.filter(mcpServerConnected).length + Number(emailConnected === true) + Number(githubSignedIn === true) + Number(xConnected === true) + Number(postizConnected === true) + Number(googleConnected === true) + Number(icloudConnected === true) + Number(telegram.status?.state === "connected") + Number(twoCaptchaConnected === true) + connectedVnCount;
   const connectedEmptyCopy = connectedInventoryCopy(inventoryPhase);
   const close = () => dispatch({ type: "togglePlugins", open: false });
   const appName = (slug: string) => cards?.find((card) => card.slug === slug)?.label ?? composioAppName(slug);
@@ -549,10 +548,11 @@ export function PluginsPanel({ paged = false }: { paged?: boolean } = {}) {
   const moreCategories = ranked.more;
   const categoryInMore = category !== null && moreCategories.includes(category);
   const inCategoryView = filter === "all" && category !== null && !searching;
+  const twoCaptchaHere = !inCategoryView && (listing === "all" || (listing === "connected" && twoCaptchaConnected === true)) && matchesCatalogSearch("2Captcha 2captcha.com captcha " + t("twoCaptcha.description"), search);
   const postizHere = showPostiz && (!inCategoryView || inCategory(POSTIZ_CATALOG_CARD, category));
   const hostedHere = (id: HostedMcpAppId) => shownHosted.has(id) && (!inCategoryView || hostedCategories.get(id) === category);
   const githubHere = showGithub && (!inCategoryView || inCategory({ slug: "github", categories: GITHUB_CARD_CATEGORIES }, category));
-  const nativeCardsShown = showTelegram || (!inCategoryView && (shownHosted.size > 0 || showEmail || showICloud || showX || showGoogle)) || HOSTED_MCP_APPS.some((app) => hostedHere(app.id)) || postizHere || githubHere || (filter === "connected" && ownServers.some((server) => server.enabled && ownServerShown(server)));
+  const nativeCardsShown = showTelegram || (!inCategoryView && (shownHosted.size > 0 || showEmail || showICloud || showX || showGoogle)) || HOSTED_MCP_APPS.some((app) => hostedHere(app.id)) || twoCaptchaHere || postizHere || githubHere || (filter === "connected" && ownServers.some((server) => server.enabled && ownServerShown(server)));
   const categoryCards = useMemo(() => inCategoryView ? visible.filter((card) => inCategory(card, category)) : visible, [inCategoryView, visible, category]);
   const sectioned = filter === "all" && !searching && category === null;
   const sections = useMemo(() => sectioned ? catalogSections(visible, activeApp, ranked.inline) : [], [sectioned, visible, activeApp, ranked]);
@@ -885,6 +885,7 @@ export function PluginsPanel({ paged = false }: { paged?: boolean } = {}) {
                 <div data-native-card="google" className={showGoogle && !inCategoryView ? "contents" : "hidden"}><GoogleCard refreshKey={cardsRefresh} onConnection={setGoogleConnected} onOpenEmail={() => { chooseFilter("all"); setSearch("email"); }} /></div>
                 <div data-native-card="email" className={showEmail && !inCategoryView ? "contents" : "hidden"}><EmailCard refreshKey={cardsRefresh} onConnection={setEmailConnected} /></div>
                 <div data-native-card="icloudcalendar" className={showICloud && !inCategoryView ? "contents" : "hidden"}><ICloudCalendarCard refreshKey={cardsRefresh} onConnection={setICloudConnected} /></div>
+                <div data-native-card="two-captcha" className={twoCaptchaHere ? "contents" : "hidden"}><TwoCaptchaCard bots={bots} instances={instances} refreshKey={cardsRefresh} onConnection={setTwoCaptchaConnected} /></div>
                 <div data-native-card="postiz" className={postizHere ? "contents" : "hidden"}><PostizCard refreshKey={cardsRefresh} onConnection={setPostizConnected} /></div>
                 {tileWindow.render(renderTile)}
               </AppsSection>
@@ -1159,6 +1160,7 @@ export function PluginsPanel({ paged = false }: { paged?: boolean } = {}) {
                 .then((res) => {
                   if (isApiZaloApp) {
                     setApiZalo(res);
+                    setApiZaloWebhookUrl(res.webhookUrl ?? "");
                     setApiZaloKey("");
                     setApiZaloNotice("Đã lưu cấu hình ApiZalo.");
                   } else {

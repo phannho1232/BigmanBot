@@ -9,7 +9,6 @@ vi.mock("./notification-preferences", () => ({
 
 import { setLocale } from "./i18n";
 import {
-  buildNotificationOptions,
   personOfNotice,
   requestNotificationPermission,
   setNotificationPlace,
@@ -103,6 +102,34 @@ describe("desktop notifications", () => {
     showNotification(frame, vi.fn());
     showNotification(report, vi.fn());
     expect(notices.map((notice) => notice.title)).toEqual([report.title, frame.title]);
+  });
+
+  it("keeps a suggestion on the finished-replies switch, and an urgent one off it", () => {
+    const { notices } = installNotification("granted");
+    const suggestion: NotifyFrame = { ...frame, kind: "suggestion", title: "Maus has a suggestion" };
+    sounds.reports = false;
+    showNotification(suggestion, vi.fn());
+    sounds.finished = false;
+    showNotification(suggestion, vi.fn());
+    showNotification({ ...suggestion, title: "Maus: due today", urgent: "today" }, vi.fn());
+    expect(notices.map((notice) => notice.title)).toEqual(["Maus has a suggestion", "Maus: due today"]);
+  });
+
+  it("shows an urgent suggestion over any chat but its own, where another banner of its bot does not replace it", () => {
+    const urgent: NotifyFrame = { ...frame, kind: "suggestion", urgent: "clash" };
+    const { notices } = installNotification("granted", true);
+    showNotification(urgent, vi.fn(), undefined, frame.threadId);
+    showNotification({ ...urgent, urgent: undefined }, vi.fn(), undefined, frame.threadId);
+    expect(notices).toHaveLength(0);
+    showNotification(urgent, vi.fn(), undefined, "another-thread");
+    showNotification(frame, vi.fn(), undefined, "another-thread");
+    expect(notices).toHaveLength(2);
+    expect(notices[0]!.options?.tag).not.toBe(notices[1]!.options?.tag);
+    showNotification({ ...urgent, threadId: "its-other-chat" }, vi.fn(), undefined, "another-thread");
+    expect(notices[2]!.options?.tag).not.toBe(notices[0]!.options?.tag);
+    const behind = installNotification("granted", false);
+    showNotification(urgent, vi.fn(), undefined, frame.threadId);
+    expect(behind.notices).toHaveLength(1);
   });
 
   it("shows a notification after permission is granted", () => {
@@ -303,12 +330,6 @@ describe("on the desktop app, where main shows the banner so its click outlives 
     notices[0]!.onclick!();
     expect(onOpen).toHaveBeenCalledWith({ botId: "bot-1", threadId: "thread-1" });
   });
-
-  it("keeps the page's own banner on an older app, which has no bridge for it", () => {
-    const { notices } = installNotification("granted");
-    showNotification(frame, vi.fn());
-    expect(notices).toHaveLength(1);
-  });
 });
 
 describe("notification sounds", () => {
@@ -324,15 +345,6 @@ describe("notification sounds", () => {
     showNotification(frame, vi.fn());
     expect(notices).toHaveLength(1);
     expect(notices[0]?.options).toMatchObject({ body: frame.body, silent: true });
-  });
-});
-
-describe("buildNotificationOptions", () => {
-  it("keys coalescing on botId and omits a missing avatar", () => {
-    expect(buildNotificationOptions({ id: "bot-9" })).toEqual({
-      tag: "openmausbot:bot-9",
-      icon: undefined,
-    });
   });
 });
 

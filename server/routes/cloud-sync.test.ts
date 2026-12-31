@@ -3,11 +3,14 @@ import { createServer, type Server } from "node:http";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { DatabaseSync } from "node:sqlite";
+import { Worker } from "node:worker_threads";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { json, readBody } from "../harness/http.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { createLentClones } from "../lent-clone.ts";
-import { createCloudSyncRoutes } from "./cloud-sync.ts";
+import { listHash } from "../cloud-sync.ts";
+import { createCloudSyncRoutes, readsSyncFolders } from "./cloud-sync.ts";
 import { dispatchRoutes } from "./table.ts";
 
 const PC = "3f9c2a4e-8b1d-4c6e-9a7f-2d5e8c1b0a93";
@@ -31,6 +34,7 @@ beforeEach(async () => {
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 });
 afterEach(async () => {
+  vi.restoreAllMocks();
   routes.close();
   await new Promise((resolve) => server.close(resolve));
   rmSync(home, { recursive: true, force: true });
@@ -71,6 +75,68 @@ it("registers, uploads in parts, lists, serves a range, deletes and restores", a
   expect((await call("GET", "/api/sync")).body.folders).toEqual([]);
 });
 
+it("says only that a folder holds the files the desktop recorded, and lists it whenever it does not", async () => {
+  const { id, cloudPath } = (await call("POST", "/api/sync/folders", { computerId: PC, computerName: "PC", pcPath: "/p", name: "P" })).body.folder as { id: string; cloudPath: string };
+  const recorded = [["B.txt", "b"], ["a.txt", "a"], ["Caf\u00e9/x.md", "x"]].map(([path, text]) => ({ path: path!, sha256: sha(text!) }));
+  mkdirSync(join(cloudPath, "Caf\u00e9"));
+  const fill = () => { for (const [path, text] of [["Caf\u00e9/x.md", "x"], ["a.txt", "a"], ["B.txt", "b"]]) writeFileSync(join(cloudPath, path!), text!); };
+  const ask = async (files = recorded) => {
+    const { status, body } = await call("GET", `/api/sync/folders/${id}/files?same=${listHash(files)}`);
+    return status === 200 && body.files ? body.files.map((file: { path: string }) => file.path).sort() : { status, ...body };
+  };
+  const all = ["B.txt", "Caf\u00e9/x.md", "a.txt"];
+  fill();
+  expect(await ask()).toEqual({ status: 200, same: true });
+  expect((await call("GET", `/api/sync/folders/${id}/files`)).body).toEqual({ files: expect.any(Array) });
+  for (const other of [[], recorded.slice(1), [...recorded, { path: "sent.txt", sha256: sha("sent") }]]) expect(await ask(other)).toEqual(all);
+  writeFileSync(join(cloudPath, "a.txt"), "a bot's edit");
+  expect(await ask()).toEqual(all);
+  for (const { path } of recorded) rmSync(join(cloudPath, path));
+  expect(await ask()).toEqual([]);
+  fill();
+  expect(await ask()).toEqual({ status: 200, same: true });
+  routes.showFolders(() => () => false);
+  expect(await ask()).toEqual({ status: 404, error: "no such synced folder" });
+  routes.showFolders(() => () => true);
+  rmSync(cloudPath, { recursive: true });
+  expect(await ask()).toMatchObject({ status: 410 });
+});
+
+// Windows has no permission bits to take away, and root reads whatever they say.
+it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("a folder that can't be read whole is never the recorded one", async () => {
+  const { id, cloudPath } = (await call("POST", "/api/sync/folders", { computerId: PC, computerName: "PC", pcPath: "/p", name: "P" })).body.folder as { id: string; cloudPath: string };
+  mkdirSync(join(cloudPath, "sub"));
+  writeFileSync(join(cloudPath, "a.txt"), "a");
+  writeFileSync(join(cloudPath, "sub", "b.txt"), "b");
+  const readable = listHash([{ path: "a.txt", sha256: sha("a") }]);
+  chmodSync(join(cloudPath, "sub"), 0);
+  try { expect((await call("GET", `/api/sync/folders/${id}/files?same=${readable}`)).status).toBe(503); } finally { chmodSync(join(cloudPath, "sub"), 0o700); }
+});
+
+it("restores a deleted file only from a folder the session may see", async () => {
+  const id = (await call("POST", "/api/sync/folders", { computerId: PC, computerName: "PC", pcPath: "/p", name: "P" })).body.folder.id;
+  const upload = async (text: string) => {
+    const { uploadId } = (await call("POST", `/api/sync/folders/${id}/uploads`, { path: "a.txt", size: text.length, sha256: sha(text), baseSha256: null })).body;
+    await call("PUT", `/api/sync/uploads/${uploadId}?offset=0`, new TextEncoder().encode(text));
+    return call("POST", `/api/sync/uploads/${uploadId}/commit`);
+  };
+  await upload("one");
+  expect((await call("POST", `/api/sync/folders/${id}/ops`, { ops: [{ op: "delete", path: "a.txt", baseSha256: sha("one") }] })).body).toEqual({ results: [{ ok: true }] });
+  const [entry] = (await call("GET", "/api/sync/trash")).body.entries;
+  routes.showFolders(() => (folder) => folder !== id);
+  expect((await call("GET", "/api/sync/trash")).body.entries).toEqual([]);
+  expect(await call("POST", "/api/sync/trash/restore", { entryId: entry.id })).toEqual({ status: 404, body: { error: "no such deleted file" }, headers: expect.anything() });
+  routes.showFolders(() => () => true);
+  expect((await call("GET", "/api/sync/trash")).body.entries.map((one: { id: string }) => one.id)).toEqual([entry.id]);
+  // The list shows the newest 200. An older one still comes back by its id.
+  const db = new DatabaseSync(join(home, ".openmausbot", "sync", "index.db"));
+  const add = db.prepare("INSERT INTO trash (id, folder, path, size, deleted_at) VALUES (?, ?, ?, 1, ?)");
+  for (let n = 0; n < 200; n += 1) add.run(`newer-${n}`, id, `newer-${n}.txt`, entry.deletedAt + 1 + n);
+  db.close();
+  expect((await call("GET", "/api/sync/trash")).body.entries.map((one: { id: string }) => one.id)).not.toContain(entry.id);
+  expect((await call("POST", "/api/sync/trash/restore", { entryId: entry.id })).body).toEqual({ folderId: id, path: "a.txt" });
+});
+
 it("a bot's folder of someone else's chat answers as missing under any spelling of its id, and follows who may see it", async () => {
   for (const thread of ["mine", "theirs"]) {
     const dir = join(home, ".openmausbot", "task-workspaces", "bot1", thread);
@@ -86,6 +152,29 @@ it("a bot's folder of someone else's chat answers as missing under any spelling 
   hide("bot-bot1-mine");
   expect(await files("bot-bot1-theirs")).toBe(200);
   for (const id of ["bot-bot1-mine", "bot-BOT1-MINE"]) expect(await files(id), id).toBe(404);
+});
+
+it("hides a chat that became someone else's while the folders were read", async () => {
+  const dir = join(home, ".openmausbot", "task-workspaces", "bot1", "chat");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "report.md"), "x");
+  const { postMessage } = Worker.prototype;
+  let hidden = false;
+  routes.showFolders(() => { const shown = !hidden; return () => shown; });
+  vi.spyOn(Worker.prototype, "postMessage").mockImplementation(function (this: Worker, ...ask) { hidden = true; postMessage.apply(this, ask); });
+  for (const path of ["/api/sync", "/api/sync/changes?cursor=0&waitMs=0"]) {
+    hidden = false;
+    const { status, body } = await call("GET", path);
+    expect(status).toBe(200);
+    expect(body.folders ?? body.folderIds, path).toEqual([]);
+    expect(hidden).toBe(true);
+  }
+});
+
+it("keeps a backup waiting for every request but the two that only read what folders hold", () => {
+  const requests = [["GET", "/api/sync"], ["GET", "/api/sync/folders/bot-a-t/files"], ["POST", "/api/sync"], ["GET", "/api/sync/trash"], ["GET", "/api/sync/folders/f/file"], ["GET", "/api/sync/folders/f/staged"],
+    ["POST", "/api/sync/folders/f/uploads"], ["POST", "/api/sync/folders/f/together"], ["POST", "/api/sync/folders/f/ops"], ["DELETE", "/api/sync/folders/f"], ["GET", "/api/sync/folders/f/files/x"], ["GET", "/api/bots"]] as const;
+  expect(requests.filter(([method, path]) => readsSyncFolders(method, path)).map(([, path]) => path)).toEqual(["/api/sync", "/api/sync/folders/bot-a-t/files"]);
 });
 
 it("answers a stale commit with what is there now", async () => {

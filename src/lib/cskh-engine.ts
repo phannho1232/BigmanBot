@@ -12,6 +12,13 @@ export type CskhTicketCategory =
   | "legal_doc_p1"
   | "consult_p2";
 
+export interface CskhConversationMessage {
+  sender: "customer" | "shop";
+  text: string;
+  time?: string;
+  kind?: "text" | "product" | "order" | "image";
+}
+
 export interface CskhTicketItem {
   id: string;
   demo?: boolean;
@@ -23,6 +30,17 @@ export interface CskhTicketItem {
   safeDraftReply: string;
   status: CskhTicketStatus;
   zaloAlerted?: boolean;
+  productCode?: string;
+  productName?: string;
+  productVariant?: string;
+  productPrice?: string;
+  productImage?: string;
+  productUrl?: string;
+  recentMessages?: CskhConversationMessage[];
+  orderSummary?: string;
+  stockSizeNote?: string;
+  chatUrl?: string;
+  lastMessageAt?: string;
 }
 
 export interface CskhBadReviewItem {
@@ -49,6 +67,8 @@ export interface CskhShiftSlaConfig {
   sweepTimes: string;
   slaTargetPct: number;
   currentChatResponsePct: number;
+  lastKnownChatResponsePct?: number | null;
+  lastKnownChatResponseDate?: string;
   shopRating: number | null;
   handoverNote: string;
 }
@@ -745,11 +765,40 @@ function normalizeCskhState(
   ) {
     return null;
   }
+  const normalizedTickets: CskhTicketItem[] = parsed.tickets.map((t, idx) => ({
+    ...t,
+    id: typeof t?.id === "string" && t.id ? t.id : `tkt-${idx + 1}`,
+    priority: t?.priority === "P0" || t?.priority === "P1" || t?.priority === "P2" ? t.priority : "P2",
+    orderCode: typeof t?.orderCode === "string" ? t.orderCode : "",
+    customerName: typeof t?.customerName === "string" && t.customerName ? t.customerName : "Khách hàng",
+    category: t?.category ?? "consult_p2",
+    customerMessage: typeof t?.customerMessage === "string" ? t.customerMessage : "",
+    safeDraftReply: typeof t?.safeDraftReply === "string" ? t.safeDraftReply : "",
+    status: t?.status === "open" || t?.status === "waiting_customer" || t?.status === "resolved" ? t.status : "open",
+    recentMessages: Array.isArray(t?.recentMessages)
+      ? t.recentMessages
+          .filter((m): m is CskhConversationMessage => Boolean(m && typeof m.text === "string"))
+          .map((m) => ({ ...m, sender: m.sender === "shop" ? "shop" : "customer", text: m.text }))
+      : undefined,
+  }));
+
+  const normalizedReviews: CskhBadReviewItem[] = parsed.reviews.map((r, idx) => ({
+    ...r,
+    id: typeof r?.id === "string" && r.id ? r.id : `rev-${idx + 1}`,
+    orderCode: typeof r?.orderCode === "string" ? r.orderCode : "",
+    skuName: typeof r?.skuName === "string" ? r.skuName : "",
+    stars: r?.stars === 1 || r?.stars === 2 || r?.stars === 3 ? r.stars : 3,
+    customerComment: typeof r?.customerComment === "string" ? r.customerComment : "",
+    publicReplyDraft: typeof r?.publicReplyDraft === "string" ? r.publicReplyDraft : "",
+    privateActionNote: typeof r?.privateActionNote === "string" ? r.privateActionNote : "",
+    status: r?.status === "replied_3b" ? "replied_3b" : "pending_3b",
+  }));
+
   return {
     version: 1,
     sla: { ...fallback.sla, ...parsed.sla },
-    tickets: parsed.tickets,
-    reviews: parsed.reviews,
+    tickets: normalizedTickets,
+    reviews: normalizedReviews,
     quickReplies: parsed.quickReplies.length > 0 ? parsed.quickReplies : fallback.quickReplies,
   };
 }
