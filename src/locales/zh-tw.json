@@ -15131,6 +15131,8 @@
   "templates.filterPricePaid": "付費",
   "templates.filterPriceFree": "免費",
   "templates.filterPriceOwned": "已擁有",
+  "templates.ownedBadge": "已擁有",
+  "templates.buyTemplate": "購買範本",
   "settings.storage.cleanBusy": "A bot is working right now. Try cleaning up again when it finishes.",
   "settings.storage.cleanUp": "Clean up cache",
   "settings.storage.cleaned": "Cleaned up and freed {size}.",

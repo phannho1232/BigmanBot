@@ -15194,6 +15194,8 @@
   "templates.filterPricePaid": "مدفوع",
   "templates.filterPriceFree": "مجاني",
   "templates.filterPriceOwned": "مملوك",
+  "templates.ownedBadge": "مملوك",
+  "templates.buyTemplate": "شراء القالب",
   "settings.storage.cleanBusy": "A bot is working right now. Try cleaning up again when it finishes.",
   "settings.storage.cleanUp": "Clean up cache",
   "settings.storage.cleaned": "Cleaned up and freed {size}.",

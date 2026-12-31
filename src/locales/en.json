@@ -16706,6 +16706,8 @@
   "templates.filterPricePaid": "Paid",
   "templates.filterPriceFree": "Free",
   "templates.filterPriceOwned": "Owned",
+  "templates.ownedBadge": "Owned",
+  "templates.buyTemplate": "Buy template",
   "brief.row.noticedAcross": "Noticed across {count} chats",
   "brief.card.ideas": "Ideas",
   "apps.catalog.canva.blurb": "Design graphics, banners, and marketing assets",

@@ -15734,6 +15734,8 @@
   "templates.filterPricePaid": "유료",
   "templates.filterPriceFree": "무료",
   "templates.filterPriceOwned": "보유 중",
+  "templates.ownedBadge": "보유 중",
+  "templates.buyTemplate": "템플릿 구매",
   "settings.storage.cleanBusy": "A bot is working right now. Try cleaning up again when it finishes.",
   "settings.storage.cleanUp": "Clean up cache",
   "settings.storage.cleaned": "Cleaned up and freed {size}.",

@@ -14384,6 +14384,8 @@
   "templates.filterPricePaid": "有料",
   "templates.filterPriceFree": "無料",
   "templates.filterPriceOwned": "購入済み",
+  "templates.ownedBadge": "購入済み",
+  "templates.buyTemplate": "テンプレートを購入",
   "settings.storage.cleanBusy": "A bot is working right now. Try cleaning up again when it finishes.",
   "settings.storage.cleanUp": "Clean up cache",
   "settings.storage.cleaned": "Cleaned up and freed {size}.",

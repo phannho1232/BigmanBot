@@ -628,7 +628,7 @@ export function TeamLibraryPanel({
                                     : "bg-accent/15 text-accent-text"
                                 }`}
                               >
-                                {isUnlocked ? "Đã sở hữu" : `${entry.priceVnd.toLocaleString("vi-VN")}đ`}
+                                {isUnlocked ? t("templates.ownedBadge") : `${entry.priceVnd.toLocaleString("vi-VN")}đ`}
                               </span>
                             )}
                           </div>
@@ -657,7 +657,7 @@ export function TeamLibraryPanel({
                             ? t("templates.loadingShort")
                             : isUnlocked
                             ? t("common.add")
-                            : "Mua mẫu"}
+                            : t("templates.buyTemplate")}
                         </button>
                       </article>
                     );

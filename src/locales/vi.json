@@ -16706,6 +16706,8 @@
   "templates.filterPricePaid": "Tính phí",
   "templates.filterPriceFree": "Miễn phí",
   "templates.filterPriceOwned": "Đã sở hữu",
+  "templates.ownedBadge": "Đã sở hữu",
+  "templates.buyTemplate": "Mua mẫu",
   "brief.row.noticedAcross": "Ghi nhận trên {count} cuộc trò chuyện",
   "brief.card.ideas": "Ý tưởng",
   "apps.catalog.canva.blurb": "Thiết kế hình ảnh, banner và ấn phẩm truyền thông",

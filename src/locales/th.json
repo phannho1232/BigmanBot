@@ -13935,6 +13935,8 @@
   "templates.filterPricePaid": "มีค่าใช้จ่าย",
   "templates.filterPriceFree": "ฟรี",
   "templates.filterPriceOwned": "เป็นเจ้าของแล้ว",
+  "templates.ownedBadge": "เป็นเจ้าของแล้ว",
+  "templates.buyTemplate": "ซื้อเทมเพลต",
   "settings.storage.cleanBusy": "A bot is working right now. Try cleaning up again when it finishes.",
   "settings.storage.cleanUp": "Clean up cache",
   "settings.storage.cleaned": "Cleaned up and freed {size}.",

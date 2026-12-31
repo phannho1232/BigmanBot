@@ -14766,6 +14766,8 @@
   "templates.filterPricePaid": "Ücretli",
   "templates.filterPriceFree": "Ücretsiz",
   "templates.filterPriceOwned": "Sahip olunan",
+  "templates.ownedBadge": "Sahip olunan",
+  "templates.buyTemplate": "Şablonu satın al",
   "settings.storage.cleanBusy": "A bot is working right now. Try cleaning up again when it finishes.",
   "settings.storage.cleanUp": "Clean up cache",
   "settings.storage.cleaned": "Cleaned up and freed {size}.",
