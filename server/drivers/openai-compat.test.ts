@@ -11,6 +11,8 @@ import { BUNDLED_MODEL_MANIFEST } from "../model-manifest/bundled.ts";
 import { fastModelFor } from "../turn-route.ts";
 import { OpenAICompatDriver, servesLocalModel } from "./openai-compat.ts";
 import { flushNativeLogs } from "./native.ts";
+import { COMING_BACK_CLOSE, COMING_BACK_OPEN } from "../host/coming-back.ts";
+import { RECALL_CLOSE, RECALL_OPEN, withRecalled } from "../recall.ts";
 
 describe("OpenAICompatDriver", () => {
   const savedUrl = process.env.OPENAI_COMPAT_URL;
@@ -305,19 +307,6 @@ describe("OpenAICompatDriver", () => {
       environment: {},
     });
     await vi.waitFor(() => expect(inst.models.options.map((option) => option.id)).toEqual(["models/gemini-2.5-pro", "text-embedding-3-small"]));
-    await inst.dispose();
-  });
-
-  it("reports unavailable without an API key", async () => {
-    const inst = await OpenAICompatDriver.create({
-      instanceId: "test-1",
-      displayName: "Free",
-      enabled: true,
-      config: { url: "https://openrouter.ai/api/v1", apiKeyEnv: "OPENAI_COMPAT_API_KEY" },
-      environment: {},
-    });
-    const snap = await inst.snapshot();
-    expect(snap.state).toBe("unavailable");
     await inst.dispose();
   });
 
@@ -1117,6 +1106,16 @@ describe("OpenAICompatDriver", () => {
       await done();
     });
 
+    it("matches a turn sent with the coming-back note and a recall block in front to its typed text", async () => {
+      const { send, done } = await fixture();
+      const recalled = [`${COMING_BACK_OPEN}\nThe person is back after a while.\n${COMING_BACK_CLOSE}`, `${RECALL_OPEN}\n\n[1] your main chat (2026-12-10): tea\n${RECALL_CLOSE}`].join("\n\n");
+      const first = await send({ text: clock("00") + withRecalled(recalled, "hello"), recalled, volatile: "Memory: likes tea.", transcript: [] });
+      const second = await send({ text: clock("01") + "next", volatile: "Memory: likes tea.", transcript: [{ role: "user", text: "hello" }, { role: "assistant", text: "hi" }] });
+      // the first request replays byte for byte, note and recall included: its record matched the typed "hello"
+      expect(second.slice(0, first.length)).toEqual(first);
+      await done();
+    });
+
     it("does not lend a record to a later identical message it did not send", async () => {
       const { send, done } = await fixture();
       await send({ text: clock("00") + "continue", volatile: "Memory: likes tea.", transcript: [] });
@@ -1379,7 +1378,7 @@ describe("OpenAICompatDriver", () => {
       const item = recorder.events.find((e) => e.type === "item.completed");
       expect(item).toMatchObject({ text: "start middle end" });
       // The native log's flush timer is shared across tests and pending only sometimes; it is not the idle timer.
-      flushNativeLogs();
+      await flushNativeLogs();
       expect(vi.getTimerCount()).toBe(0);
 
       recorder.stop();

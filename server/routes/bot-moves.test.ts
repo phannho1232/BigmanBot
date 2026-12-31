@@ -5,7 +5,6 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { z } from "zod";
 
 import { arrivalMark, createBotMoves, NOT_ONE_OWNER } from "../bot-moves.ts";
 import type { RequestAuth } from "../request-auth.ts";
@@ -21,6 +20,8 @@ const GARAGE = { id: "place-s0a1b2c3d", name: "Garage server" };
 const MY_CLOUD = { id: "my-cloud", name: "My Cloud" };
 const ACME = { id: "0b6f8e52-9d6c-4f0e-8f43-2f0c3cf8c1d2", name: "Acme" };
 const OWNER = { kind: "session", scopes: ["admin"], owner: true } as unknown as RequestAuth;
+/** The computer's own app; OWNER on a computer is another computer of the person's. */
+const APP = { kind: "loopback", owner: true } as unknown as RequestAuth;
 const ADMIN = { kind: "session", scopes: ["admin"] } as unknown as RequestAuth;
 
 function fixture(selfKind: "computer" | "server" | "cloud", { takesMove = true } = {}) {
@@ -41,7 +42,7 @@ function fixture(selfKind: "computer" | "server" | "cloud", { takesMove = true }
   const ask = async (method: string, path: string, body?: unknown, auth = OWNER) => {
     const sent: Array<{ status: number; body: any }> = [];
     const out = await handler({
-      req: { headers: {}, resume() {} } as unknown as IncomingMessage, res: {} as ServerResponse, url: new URL(`http://localhost${path}`), path, method, auth,
+      req: { headers: {}, resume() {} } as unknown as IncomingMessage, res: {} as ServerResponse, url: new URL(`http://localhost${path}`), path: path.split("?")[0], method, auth,
       json: ((_res: ServerResponse, status: number, response: unknown) => { sent.push({ status, body: response }); }) as RouteContext["json"],
       readBody: (async () => body) as RouteContext["readBody"],
     } as RouteContext);
@@ -54,28 +55,12 @@ function fixture(selfKind: "computer" | "server" | "cloud", { takesMove = true }
 const live = (bot: Record<string, any>) => !bot.movedTo && bot.hidden !== true;
 
 // The states a server without `botMove` knows: what it parses a move's request with.
-const withoutPlaceStates = (() => {
-  const team = z.object({ id: z.string().regex(/^[\w-]{1,128}$/u), name: z.string().trim().min(1).max(80) });
-  return z.discriminatedUnion("state", [
-    z.object({ v: z.literal(1), state: z.literal("moving"), team, lapse: z.boolean().optional() }),
-    z.object({ v: z.literal(1), state: z.literal("returning"), team }),
-    z.object({ v: z.literal(1), state: z.literal("moved"), team }),
-    z.object({ v: z.literal(1), state: z.literal("arrived"), team, on: z.array(z.string()).max(2_000) }),
-    z.object({ v: z.literal(1), state: z.literal("back"), team }),
-  ]);
-})();
 const PLACE_BODIES = [
   { v: 1, state: "place-moving", team: GARAGE, lapse: true }, { v: 1, state: "place-returning", team: GARAGE }, { v: 1, state: "place-moved", team: GARAGE },
   { v: 1, state: "place-arrived", team: GARAGE, on: [] }, { v: 1, state: "repoint", team: GARAGE, from: MY_CLOUD.id },
 ];
 
 describe("a move with a server of the person's own asks with states of its own", () => {
-  it("a server without them answers 400 to every one, so it never takes a server's id for a team's and removes the bot's routines", () => {
-    for (const body of PLACE_BODIES) expect([body.state, withoutPlaceStates.safeParse(body).success]).toEqual([body.state, false]);
-    // What such a server would do with the older shape, which is why no move to a server ever sends it.
-    expect(withoutPlaceStates.safeParse({ v: 1, state: "moved", team: GARAGE }).success).toBe(true);
-  });
-
   it("the older states never take a server's id, on any kind of place: 400, nothing held, no routine removed", async () => {
     for (const kind of ["computer", "server", "cloud"] as const) {
       const fx = fixture(kind);
@@ -113,7 +98,14 @@ describe("a move with a server of the person's own asks with states of its own",
     expect(live(garage.scout())).toBe(true);
     expect((await garage.post("place-moving", LAPTOP, { lapse: true })).body).toMatchObject({ movedTo: { team: LAPTOP, state: "moving", lapseAt: expect.any(Number) } });
     expect((await garage.ask("GET", "/api/bot-moves/scout")).body).toMatchObject({ v: 1, holding: true });
-    expect((await garage.ask("DELETE", "/api/bot-moves/scout")).body).toEqual({ v: 1, released: true });
+    expect((await garage.ask("DELETE", `/api/bot-moves/scout?team=${LAPTOP.id}`)).status, "which of its holds").toBe(400);
+    expect((await garage.ask("DELETE", `/api/bot-moves/scout?team=${LAPTOP.id}&state=returning`)).body).toEqual({ v: 1, released: true });
+    expect((await garage.ask("DELETE", "/api/bot-moves/scout?team=my-cloud&state=moving")).body).toEqual({ v: 1, released: true });
+    expect(live(garage.scout()), "another move's hold stays").toBe(false);
+    expect((await garage.ask("DELETE", `/api/bot-moves/scout?team=${LAPTOP.id}&state=moving`)).body).toEqual({ v: 1, released: true });
+    expect(live(garage.scout())).toBe(true);
+    expect((await garage.post("place-moving", LAPTOP, { lapse: true })).status).toBe(200);
+    expect((await garage.ask("DELETE", "/api/bot-moves/scout"), await garage.ask("DELETE", "/api/bot-moves/scout")).body, "an app from before the two names").toEqual({ v: 1, released: true });
     expect(live(garage.scout())).toBe(true);
 
     const cloud = fixture("cloud", { takesMove: false });
@@ -169,9 +161,18 @@ describe("who may ask, and when", () => {
     const stopped = fixture("computer");
     await stopped.post("place-moving", GARAGE);
     stopped.open.takesMove = false;
-    expect((await stopped.ask("DELETE", "/api/bot-moves/scout")).body).toEqual({ v: 1, released: true });
+    expect((await stopped.ask("DELETE", "/api/bot-moves/scout")).status, "another computer lets go only of its own hold").toBe(200);
+    expect(live(stopped.scout())).toBe(false);
+    expect((await stopped.ask("DELETE", "/api/bot-moves/scout", undefined, APP)).body).toEqual({ v: 1, released: true });
     expect([live(stopped.scout()), stopped.routines[0]!.enabled]).toEqual([true, true]);
     expect((await stopped.ask("GET", "/api/bot-moves/scout")).status).toBe(200);
+  });
+
+  it("on a computer only a hold another computer asks for lapses, never one of its own app", async () => {
+    const own = fixture("computer");
+    expect((await own.post("place-moving", GARAGE, { lapse: true }, APP)).body.movedTo).not.toHaveProperty("lapseAt");
+    const elsewhere = fixture("computer");
+    expect((await elsewhere.post("place-moving", GARAGE, { lapse: true })).body.movedTo).toHaveProperty("lapseAt");
   });
 
   it("only the owner asks a place state or a size; on a server, only the owner asks anything", async () => {

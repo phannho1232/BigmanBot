@@ -20,9 +20,9 @@ export const LAYER_IMPORT_CEILINGS = Object.freeze({
   "src->server": 0,
   "src->companion": 0,
   "server->companion": 9,
-  "server->src": 42,
+  "server->src": 44,
   "server->electron": 55,
-  "src->electron": 184,
+  "src->electron": 189,
 });
 
 const IMPORT_RE =

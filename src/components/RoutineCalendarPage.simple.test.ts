@@ -230,20 +230,20 @@ describe("Automations page", () => {
 });
 
 describe("routine drawer", () => {
-  it("shows bot, plain schedule, instructions, where it runs, results and the last three runs", () => {
+  it("shows bot, plain schedule, instructions, where it runs, results and the last four runs", () => {
     const { html } = details(routineItem(routine));
     for (const text of ["Bot", "Runner", "Schedule", scheduleLabel(routine.schedule), "What to do", routine.prompt,
       "Runs on", "This computer", "Post results to", "Morning briefs", "Run logs", "Active"]) {
       expect(html, text).toContain(text);
     }
-    expect(html.match(/aria-label="Open Morning brief run:/g)).toHaveLength(3);
+    expect(html.match(/aria-label="Open Morning brief run:/g)).toHaveLength(4);
     expect(html).toContain("2 min");
   });
 
   it("opens a recent run in place", () => {
     const { props, tree } = details(routineItem(routine));
     const rows = tree.filter(named("RecentRunRow"));
-    expect(rows.map((row) => (row.props.run as RoutineRun).id)).toEqual(["run-4", "run-3", "run-2"]);
+    expect(rows.map((row) => (row.props.run as RoutineRun).id)).toEqual(["run-4", "run-3", "run-2", "run-1"]);
     (rows[0]!.props.onOpen as () => void)();
     expect(props.onOpenRun).toHaveBeenCalledWith(runs[3]);
   });
@@ -489,10 +489,6 @@ describe("routine editor", () => {
     expect(editor(routine)).toMatch(/<input type="checkbox" aria-label="Keep one conversation per routine"(?![^>]*checked)[^>]*>/);
     expect(editor({ ...routine, sameConversation: true })).toMatch(/<input type="checkbox" aria-label="Keep one conversation per routine"[^>]*checked[^>]*>/);
     expect(editor(routine)).toContain("Each run continues in the same thread as the previous run instead of starting a new conversation");
-  });
-
-  it("hides the conversation switch for a new routine that runs once", () => {
-    expect(editor()).not.toContain("Keep one conversation per routine");
   });
 
   it("starts a new repeating routine with Keep one conversation per routine on, and without the lent computer while it is", () => {

@@ -7,6 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { deliverDirect } from "./direct-send.ts";
 import { chatFollowups, saveChatFollowup } from "./message-db.ts";
 import { ownersLine, ownWindowLine, ownWindowSendStarting } from "./own-window-sends.ts";
 import { killCliTree } from "./procs.ts";
@@ -76,6 +77,20 @@ function fakeStore(bots: BotRecord[]): SteerStore & { messages: Message[] } {
 }
 
 describe("steer-queue module", () => {
+  it.each([true, false])("does not combine an app and a 20-message Chief batch (app first: %s)", (appFirst) => {
+    const bot = fakeBot(`chief-${appFirst}`, `chief-queue-${appFirst}`, false);
+    const store = fakeStore([bot]), trigger = { kind: "user" as const }, run = vi.fn();
+    const app = () => queueSteeredMessage(bot.id, bot.threadId, "app message", { trigger, fromApp: { slug: "app" } as never });
+    if (appFirst) app();
+    for (let i = 1; i <= 21; i += 1) queueSteeredMessage(bot.id, bot.threadId, `plain ${i}`, { trigger });
+    if (!appFirst) app();
+    for (let i = 0; i < 3; i += 1) drainSteeredMessages(store, run, undefined, () => true);
+    const prompts = run.mock.calls.map(call => call[2]);
+    expect(prompts[appFirst ? 0 : 2]).toBe("app message");
+    expect(prompts[appFirst ? 2 : 1]).toBe("plain 21");
+    expect(prompts[appFirst ? 1 : 0]).toContain("Message 20 of 20:\n\nplain 20");
+  });
+
   it("keeps tagged answers separate from discretionary mentions", () => {
     const bot = fakeBot("mode-bot", "mode-thread", true);
     const store = fakeStore([bot]);
@@ -257,6 +272,19 @@ describe("steer-queue module", () => {
     expect("via" in store.messages[0]).toBe(false);
     expect(run).toHaveBeenCalledTimes(2);
     expect(run.mock.calls[1][3].via).toBe("call");
+  });
+
+  it("keeps whose words a line sent again carries, after a restart and when a restart cut its dispatch short", () => {
+    const bot = fakeBot("bot-words-drain", "thread-words-drain", true);
+    const store = fakeStore([bot]);
+    const wordsFrom = { id: "p_guest", name: "Guest" };
+    void deliverDirect({ state: { atCapacity: true, threadBusy: false, groupTurn: false, parksBehindCoordination: false }, prompt: () => "call the baker", why: () => undefined, start: vi.fn() }, { botId: bot.id, threadId: bot.threadId, text: "call the baker", app: { wordsFrom } });
+    const [row] = chatFollowups("bot").filter((each) => each.threadId === bot.threadId);
+    expect(queuedPointed(row!.payload)).toEqual({ wordsFrom });
+    restoreSteeredMessages();
+    bot.busy = false;
+    drainSteeredMessages(store, vi.fn());
+    expect(store.messages.find((message) => message.text === "call the baker")).toMatchObject({ wordsFrom });
   });
 
   it("keeps what the person pointed at on the line it drains, after a restart and when a restart cut its dispatch short", () => {
@@ -1124,10 +1152,11 @@ describe("steer-queue e2e (fake ACP fleet)", () => {
     if (process.env.PATH) env.PATH = process.env.PATH;
     // Without SystemRoot, winsock fails to initialize in the child.
     if (process.env.SystemRoot) env.SystemRoot = process.env.SystemRoot;
-    child = spawn(process.execPath, ["--import", pathToFileURL(prelude).href, join(SERVER_DIR, "index.ts")], {
+    const clock = pathToFileURL(join(SERVER_DIR, "testing", "movable-clock.mjs")).href;
+    child = spawn(process.execPath, ["--import", clock, "--import", pathToFileURL(prelude).href, join(SERVER_DIR, "index.ts")], {
       cwd: join(SERVER_DIR, ".."),
       env,
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: ["ignore", "pipe", "pipe", "ipc"],
     });
     child.stderr!.on("data", (c) => (stderr += c));
 
@@ -1285,6 +1314,8 @@ describe("steer-queue e2e (fake ACP fleet)", () => {
         }
       }, "the hung prompt");
       expect((await api("POST", `/api/bots/${bot.id}/interrupt`)).status).toBe(200);
+      // This engine ignores the stop, so its process is ended five seconds later. They pass at once on the server's clock.
+      child.send(5_000);
 
       await until(async () => {
         const snapshot = await botById(bot.id);

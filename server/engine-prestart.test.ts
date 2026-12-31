@@ -5,9 +5,10 @@ import { OPENED_PRESTART_IDLE_MS, PRESTART_IDLE_MS, PRESTART_MOST } from "./driv
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { deflateRawSync } from "node:zlib";
 
 import { redactLaunch, savedLaunches } from "./engine-prestart-saved.ts";
-import { createEnginePrestart, OPENED_AGAIN_AFTER_MS, OPENED_SETTLE_MS, prestartClosed, type EnginePrestartDeps, type SessionCredentials } from "./engine-prestart.ts";
+import { bearerForGrants, bearerHolder, createEnginePrestart, OPENED_AGAIN_AFTER_MS, OPENED_SETTLE_MS, prestartClosed, type EnginePrestartDeps, type SessionCredentials } from "./engine-prestart.ts";
 
 const FIRST = "11111111-aaaa-4aaa-8aaa-111111111111";
 const NEXT = "22222222-bbbb-4bbb-8bbb-222222222222";
@@ -493,6 +494,27 @@ describe("a bot's last launch, kept across a restart", () => {
     expect(bearers.get("bot agents")!.grants).toBe(grantsOf(NEXT, "agents", "full"));
   });
 
+  it("packs only redacted data, restores the prompt, and skips damaged or oversized entries individually", () => {
+    const file = join(dir, "engine-launches.json");
+    const cache = savedLaunches(file);
+    const credential = "a".repeat(48);
+    const system = "Check the result ✓ ".repeat(1_000);
+    const input = JSON.stringify({ system, integrations: { agents: { env: { OMB_COMMS_TOKEN: credential } } } });
+    const launch = { instanceId: "claude", threadId: FIRST, shape: "s", input, bearers: [{ slot: "agents", grants: "{}", token: credential }] };
+    cache.save(() => new Map([["bot", launch]]));
+    vi.advanceTimersByTime(1_500);
+    const written = readFileSync(file, "utf8");
+    expect(Buffer.byteLength(written)).toBeLessThan(Buffer.byteLength(input) / 2);
+    const { bot } = JSON.parse(written);
+    const oversized = deflateRawSync(JSON.stringify({ system: "x".repeat(1024 * 1024) })).toString("base64");
+    writeFileSync(file, JSON.stringify({ broken: { ...bot, input: "deflate:bad" }, large: { ...bot, input: "deflate:" + oversized }, bot }));
+    const loaded = cache.load();
+    expect([...loaded.keys()]).toEqual(["bot"]);
+    const restored = loaded.get("bot")!;
+    expect(JSON.stringify(restored)).not.toContain(credential);
+    expect(JSON.parse(restored.input)).toEqual({ system, integrations: { agents: { env: { OMB_COMMS_TOKEN: restored.bearers[0]!.token } } } });
+  });
+
   it("forgets a bot's kept launch when its last person's turn could not be started ahead", () => {
     const file = join(dir, "engine-launches.json");
     const before = host({ file });
@@ -555,4 +577,15 @@ describe("a bot's last launch, kept across a restart", () => {
     expect(redactLaunch(launch)).toBeNull();
     expect(redactLaunch({ ...launch, input: JSON.stringify({ integrations: { agents: { env: { OMB_COMMS_TOKEN: "a".repeat(48), OMB_SKILL_AUTHORING_ENABLED: "1", OMB_HOOK_TOKEN_FILE: "/tmp/x" } } } }) })).not.toBeNull();
   });
+});
+
+it("knows whose bearer of one kind a request carries, and no other's", () => {
+  const credentials: SessionCredentials = new Map();
+  const docs = bearerForGrants(credentials, FIRST, "bot signed-in", "g"), agents = bearerForGrants(credentials, FIRST, "bot agents", "g");
+  const other = bearerForGrants(credentials, NEXT, "bot-2 signed-in", "g");
+  expect(bearerHolder(credentials, `Bearer ${docs}`, "signed-in")).toEqual({ botId: "bot", threadId: FIRST });
+  expect(bearerHolder(credentials, `Bearer ${other}`, "signed-in")).toEqual({ botId: "bot-2", threadId: NEXT });
+  for (const none of [undefined, "", "Bearer ", docs, `Bearer ${docs}x`, `Bearer ${agents}`]) expect(bearerHolder(credentials, none, "signed-in"), String(none)).toBeNull();
+  credentials.delete(FIRST);
+  expect(bearerHolder(credentials, `Bearer ${docs}`, "signed-in"), "the conversation was stopped").toBeNull();
 });

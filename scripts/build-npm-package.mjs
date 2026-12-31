@@ -38,7 +38,8 @@ if (existsSync(enterpriseBundle)) {
 cpSync(join(root, "LICENSE"), join(out, "LICENSE"));
 
 // The bin lives next to the bundle so serverEntry() finds index.js by path.
-writeFileSync(join(out, "cli.js"), `#!/usr/bin/env node\nimport "./dist-server/openmausbot.js";\n`);
+copyFileSync(join(root, "scripts", "npm-cli.mjs"), join(out, "cli.js"));
+copyFileSync(join(root, "server", "old-node.mjs"), join(out, "dist-server", "old-node.mjs"));
 
 writeFileSync(
   join(out, "package.json"),
@@ -64,7 +65,7 @@ writeFileSync(
         "@resvg/resvg-js": app.dependencies["@resvg/resvg-js"],
       },
       files: ["cli.js", "dist-server", "dist", "skills", "enterprise", "LICENSE", "README.md"],
-      engines: { node: ">=24" },
+      engines: app.engines,
       repository: { type: "git", url: "https://github.com/phannho1232/BigmanBot.git" },
       homepage: "https://github.com/phannho1232/BigmanBot#readme",
       keywords: ["bigmanbot", "agents", "self-hosted", "server"],
@@ -100,25 +101,29 @@ existing Tailscale, or an HTTPS reverse proxy you already configured.
 The pairing page and basic server identity are public; chat and settings
 require pairing. Tailscale must already be installed and signed in on both devices.
 
-After the HTTPS connection is checked, scan the QR with your phone Camera
-to open Bigman Bot in your browser. Choose Connect on the phone; scanning alone
-is not a completed pairing. Codes are private, single-use, and expire after five
-minutes. Guided phone access permits chat and approvals, not settings or pairing
-administration. Localhost and a bare LAN address cannot connect your phone to
-this server.
+After the HTTPS connection is checked, scan the QR with your phone. When
+you pair an Android phone the QR is an app link, so scan it inside the
+Bigman Bot app; the web address is printed below it if you would rather
+use a browser. On iPhone or iPad, scan with Camera for Safari, or use the
+app's own scanner. Choose Connect on the phone; scanning alone is not a
+completed pairing. Codes
+are private, single-use, and expire after ten minutes. Guided phone
+access permits chat and approvals, not settings or pairing administration.
+Localhost and a bare LAN address cannot connect your phone to this server.
 
 Later launches reuse your saved choices and open Bigman Bot on this computer.
 Keep the terminal open: this is a foreground server, not a background
-service. Ctrl-C stops the server without deleting saved work. Automatic
-browser opening uses only the local address; it is skipped for SSH and
-headless sessions, and can be disabled with \`--no-open\`.
+service. Ctrl-C or closing the terminal window stops the server without
+deleting saved work. Automatic browser opening uses only the local address;
+it is skipped for SSH and headless sessions, and can be disabled with
+\`--no-open\`. If the browser asks for a code, type the one on the screen.
 
 \`\`\`sh
 bigmanbot setup          # reconfigure AI and optional phone access; not a reset
 bigmanbot --no-open      # do not open a browser
 bigmanbot --local        # ignore saved remote access for this launch
 bigmanbot --no-pair      # suppress phone prompts and invitations
-bigmanbot pair           # another phone while the HTTPS server is running
+bigmanbot pair --phone   # another phone while the HTTPS server is running
 bigmanbot sessions       # list devices; sessions revoke ID signs one out
 bigmanbot serve          # no onboarding prompts; explicit remote flags for services
 \`\`\`
@@ -144,6 +149,14 @@ without starting a server. Completed installs and sign-ins remain; run
 
 For a service, use \`serve --tailscale\` for your tailnet, or your own reverse
 proxy / Cloudflare Tunnel.
+
+Talk to your bots without leaving the terminal: every bot, group chat and
+conversation in one window, live.
+
+\`\`\`sh
+openmausbot chat
+openmausbot completion     # Tab finishes commands and the names of your bots
+\`\`\`
 
 Scripts, CI and other agents can drive a running workspace without a screen:
 set a team up from a file, give a bot one job and wait until it and every

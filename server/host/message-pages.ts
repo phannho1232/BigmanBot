@@ -15,11 +15,23 @@ export function pageSize(raw: string | null): number | null | undefined {
   return Math.min(size, MESSAGE_PAGE_MAX);
 }
 
-export function slimMessage(message: Message): Message | Record<string, unknown> {
+/** Security invariant: whose words a line sent again carries stays on the server. */
+export function withoutWordsFrom(message: Message): Message {
+  if (message.wordsFrom === undefined) return message;
+  const { wordsFrom: _wordsFrom, ...rest } = message;
+  return rest;
+}
+
+export function slimMessage(stored: Message): Message | Record<string, unknown> {
+  const message = withoutWordsFrom(stored);
   if (message.kind !== "screen" || !message.png) return message;
   const { png: _png, ...rest } = message;
   return { ...rest, hasImage: true };
 }
+
+/** The same text in memory of its own. A slice keeps the whole text it was cut from for as long as it is kept itself, and
+ * since Node 24.24 structuredClone gives a string back as it is, so the copy goes through a buffer. */
+const ownCopy = (text: string) => Buffer.from(text, "utf16le").toString("utf16le");
 
 /** A message as a conversation page and a live `message` or `message.patch` frame carry it: slimmed, and a plain tool
  * step's long output cut to a preview marked `clipped`. Input stays whole (labels parse it), and so do rows whose tool output is the reply itself (a teammate's
@@ -30,14 +42,15 @@ export function pageMessage(message: Message): Message | Record<string, unknown>
   if (!tool || message.kind !== "activity" || message.relay || message.roomRequest || message.comm || message.threadRef) return slim;
   const output = tool.output;
   if (output === undefined || output.length <= TOOL_OUTPUT_PREVIEW) return slim;
-  return { ...slim, tool: { ...tool, output: toolResultPrefix(output, TOOL_OUTPUT_PREVIEW), clipped: true } };
+  // Copied, so that a page that is kept (snapshot-tail.ts) keeps only what it shows of the output.
+  return { ...slim, tool: { ...tool, output: ownCopy(toolResultPrefix(output, TOOL_OUTPUT_PREVIEW)), clipped: true } };
 }
 
 /** A conversation's messages one page at a time (newest first when `before` is absent), and the page around one message. */
 export function messagePages(store: Pick<Store, "messagesFor" | "messagesTail" | "messagesBefore" | "activeLeaf">) {
   function messagePage(threadId: string, limit: number | undefined) {
     if (limit === undefined) {
-      return { messages: store.messagesFor(threadId), activeLeafId: store.activeLeaf(threadId) };
+      return { messages: store.messagesFor(threadId).map(withoutWordsFrom), activeLeafId: store.activeLeaf(threadId) };
     }
     const tail = store.messagesTail(threadId, limit);
     return { ...tail, messages: tail.messages.map(pageMessage) };

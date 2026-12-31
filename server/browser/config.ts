@@ -47,6 +47,9 @@ export type BrowserProfile = z.output<typeof legacyBrowserProfileSchema>;
 
 export type BrowserEngineKind = "agent-browser" | "chrome";
 
+/** "auto" is the Chrome OpenMausBot finds or downloads. */
+export type BotBrowser = "auto" | "brave";
+
 /** `attachCdpUrl`: a running Chrome that My Chrome profiles attach to. Config only, never env: the ambient environment must not redirect a bot's browser. */
 export const browserEngineConfigSchema = z.object({
   attachCdpUrl: z.string().trim().max(2048).refine((value) => value === "" || isValidCdpTarget(value),
@@ -57,6 +60,9 @@ export const browserEngineConfigSchema = z.object({
   egress: browserEgressConfigSchema.optional(),
   /** "chrome" runs the bots' browsers on Bigman Bot's own Chrome driver, the default; "agent-browser" selects the legacy CLI engine. */
   engine: z.enum(["agent-browser", "chrome"]).optional(),
+  /** The browser either engine starts for bots: "brave" is the Brave installed where the server runs, and each bot has
+   * a profile of its own in it. Without Brave there, bots stay on "auto", the default. */
+  browser: z.enum(["auto", "brave"]).optional(),
   /** "pane" shows the Chrome engine's browser on the desktop app as a real page the person uses directly, an early test; streamed when unset. */
   surface: z.enum(["stream", "pane"]).optional(),
   /** On a Linux server with Xvnc, the new engine's Chrome runs with its window on a private display that the browser panel
@@ -77,6 +83,7 @@ export interface BrowserEngineConfig {
   maxRunning?: number;
   egress?: BrowserEgressConfig;
   engine?: BrowserEngineKind;
+  browser?: BotBrowser;
   surface?: "stream" | "pane";
   cloudDisplay?: boolean;
   paneIdentity?: "native" | "cleaned";
@@ -84,6 +91,11 @@ export interface BrowserEngineConfig {
 
 export function browserEngineKind(cfg: { browserEngine?: BrowserEngineConfig }): BrowserEngineKind {
   return cfg.browserEngine?.engine === "agent-browser" ? "agent-browser" : "chrome";
+}
+
+/** OMB_BOT_BROWSER is the default until someone chooses in Settings, as a server image built with Brave sets it. */
+export function botBrowser(cfg: { browserEngine?: BrowserEngineConfig }, env: NodeJS.ProcessEnv = process.env): BotBrowser {
+  return cfg.browserEngine?.browser ?? (env.OMB_BOT_BROWSER?.trim() === "brave" ? "brave" : "auto");
 }
 
 /** The desktop pane needs the Chrome engine too: it is that engine's browser, shown natively. */

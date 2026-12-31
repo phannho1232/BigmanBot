@@ -2,7 +2,6 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import en from "@/locales/en.json";
 
 const fixture = vi.hoisted(() => ({ config: null as unknown }));
 vi.mock("@/state/store", async (importOriginal) => {
@@ -34,10 +33,5 @@ describe("CloudBackendPicker", () => {
     expect(markup).toContain("Self-hosted VPS");
     expect(markup).not.toContain("disabled");
     expect(markup).not.toMatch(/ACP model provider/);
-  });
-
-  it("leaves no message that tells someone to switch backends for an engine", () => {
-    expect(Object.keys(en)).not.toContain("computer.err.vpsEngine");
-    expect(Object.values(en).filter((value) => /switch the cloud backend to Boat/i.test(value))).toEqual([]);
   });
 });

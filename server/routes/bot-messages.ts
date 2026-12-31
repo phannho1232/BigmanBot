@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { guardedSendSchema } from "./guarded-send-schema.ts";
-
 import { ROOM_VIEW_ONLY } from "../../shared/app.ts";
 import { approvalModeFor } from "../../shared/approval-mode.ts";
 import { isPersistentQuestionCard } from "../../shared/ask-question.ts";
@@ -23,7 +22,7 @@ import type { Handoffs } from "../delta-context.ts";
 import type { OneOnOneGoals } from "../host/one-on-one-goals.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
 import { spokenLineFields } from "../live-call-record.ts";
-import { pointDestination, directSpeech, waitsOnCard } from "./direct-speech.ts";
+import { CARD_WAITING_BODY, pointDestination, directSpeech, waitsOnCard } from "./direct-speech.ts";
 import { messageTextRefusal } from "../message-text.ts";
 import { stopReachesLiveTurn } from "../person-stops.ts";
 import type { PhoneSecretSubmissionRegistry } from "../phone-secret.ts";
@@ -33,11 +32,11 @@ import type { RequestAuth } from "../request-auth.ts";
 import type { RoutineManager } from "../routines.ts";
 import { acceptedSendMatch, parseSendId } from "../send-idempotency.ts";
 import { pendingDirectSend, settleRecordedSteers, type DirectSendInput, type DirectSendReceipt } from "../direct-send.ts";
-import { cancelSteeredMessage, hasQueuedSteeredMessages, holdSteeredQueue, queuedSteerSender, restoreHeldSteeredQueue, settleHeldSteeredQueue, withQueueHeldBack } from "../steer-queue.ts";
+import { cancelSteeredMessage, hasQueuedSteeredMessages, holdSteeredQueue, queuedPointed, queuedSteerSender, restoreHeldSteeredQueue, settleHeldSteeredQueue, withQueueHeldBack } from "../steer-queue.ts";
 import { handleBotQueueReorder } from "./bot-queue-reorder.ts";
 import { routeRunOwners, type Actor, type RouteRunOwners } from "../host/run-owner.ts";
 import type { BotRecord, GroupRecord, Message, Store } from "../store.ts";
-import { extractSteerImages } from "../turn-images.ts";
+import { extractSteerImages } from "../turn-images.ts"; import { withoutWordsFrom } from "../host/message-pages.ts";
 import { followupFacts, helperFollowup, helperFollowupBody, mayFollowUp } from "../helper-followup.ts";
 import type { UsageTrigger } from "../usage-ledger.ts";
 import { forgetSendingSession, noteSendingSession } from "../sending-sessions.ts";
@@ -50,7 +49,7 @@ import { refusalBody, refusalText, userError } from "../user-errors.ts";
 import { createPutBackTurnFiles, redoStep, type PutBackFiles } from "./put-back-files.ts";
 import { isTurnCommand } from "../turn-commands.ts"; import type { createQueuedSteers } from "../host/queued-steers.ts";
 import { PASS, type RouteHandler } from "./table.ts";
-import type { ReviewReport } from "../skill-review.ts";
+import { reviewLineState, type ReviewReport } from "./review-line-state.ts";
 import { refineFocus } from "../review-signals.ts";
 
 type RunningInstance = ReturnType<ProviderRegistry["get"]>;
@@ -75,7 +74,7 @@ export interface BotMessageRouteDeps extends RequestAnswers {
     | "activeLeaf" | "activePath" | "appendMessage" | "bot" | "botByThread" | "bots" | "groupByThread" | "messagesFor"
     | "patchMessage" | "patchTask" | "projectBotForTask" | "setActiveLeaf" | "setTaskAskedAt" | "taskByThread" | "tasks">;
   registry: Pick<ProviderRegistry, "get">;
-  /** On a team: the words for a turn with no AI to answer with, having told who can connect one. */
+  /** The words for a turn with no AI to answer with; on a team, having told who can connect one. */
   noAiRefusal?(threadId: string, sender: ResolvedSender | undefined, instanceId?: string): Error | null;
   /** On a Team Cloud shared bot chat: true when a line @-tags teammates without tagging the bot, so the line is posted without waking the bot. */
   skipBotForPersonMention?(bot: BotRecord, threadId: string, text: string, mentions?: readonly string[]): boolean;
@@ -93,7 +92,7 @@ export interface BotMessageRouteDeps extends RequestAnswers {
   cloudHome: boolean;
   DirectSendRefused: abstract new (...args: never[]) => { readonly status: number; readonly body: Record<string, unknown> };
   acceptDirectSend(input: DirectSendInput, guardedStart?: (currentAtStart: BotRecord) => Promise<DirectSendReceipt>): Promise<DirectSendReceipt>;
-  directSendRefusal(botId: string, threadId: string): { status: number; body: Record<string, unknown> } | null;
+  directSendRefusal(botId: string, threadId: string, alreadyStored?: boolean): { status: number; body: Record<string, unknown> } | null;
   startTurn(botId: string, text: string, opts?: {
     threadId?: string; replyTo?: Message; sendId?: string; sender?: ResolvedSender; trigger?: UsageTrigger; relayed?: boolean;
     dataContext?: DataContext; compactOnly?: boolean; cardContinuation?: boolean; editedMessageId?: string;
@@ -148,6 +147,8 @@ export interface BotMessageRouteDeps extends RequestAnswers {
   pressRecords(bot: BotRecord, action: WidgetAction): string | null;
   /** A press the server answers itself, with no turn: handled, refused (not the owner or an admin), or null for an ordinary press. */
   serverPress(bot: BotRecord, threadId: string, messageId: string, action: WidgetAction, auth: RequestAuth): "handled" | "refused" | null;
+  /** This suggestion was turned down already, by someone who may answer it. */
+  suggestionDeclined?(threadId: string, messageId: string, auth: RequestAuth): boolean;
   /** Shows a 👍 or 👎 relayed from another app on the message it answered, as that person's reaction. */
   relayedReaction(threadId: string, messageId: string, person: { email?: string; name?: string }, emoji: string): void;
   /** The conversation an answer to this card belongs to: a run's own, for the copy its automation posted in a chat. */
@@ -174,20 +175,13 @@ export interface BotMessageRouteDeps extends RequestAnswers {
 
 /** Plain-send option: `answer: "never"` keeps the line from answering a card, and refuses while one waits. */
 const ANSWER_NEVER = "never";
-const CARD_WAITING_BODY = {
-  error: "a question, approval, sign-in or credential request is waiting in this conversation, so nothing was sent; answer it, then send again",
-  code: "card_waiting",
-};
 
 const CONTEXT_BREAKDOWN_WAIT_MS = 5_000;
-
-const reviewLineState = (report: ReviewReport): "nothing" | "queued" | "failed" | null =>
-  report.state === "applied" ? null : report.state === "nothing" ? "nothing" : report.state === "queued" || report.state === "deferred" ? "queued" : "failed";
 
 export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler {
   const {
     store, registry, handoffs, liveTurn, phoneSecretSubmissions, directTurnDispatchClaims, groupSpeakers,
-    desktopManaged: DESKTOP_MANAGED, cloudHome: CLOUD_HOME, DirectSendRefused,
+    desktopManaged: DESKTOP_MANAGED, DirectSendRefused,
     acceptDirectSend, directSendRefusal, startTurn, usageTriggerFor, messageSender, cloudGuestSendRefusal, cloudThreadRefusal,
     cardAnswerRefusal, commandRememberRefusal, requestBehavior, requestedTaskBot, botForThread, threadBusy,
     botAtThreadCapacity, parksBehindCoordination, activeGroupTurnForBot, runningTurnInstance, engineSteersImages, pendingComputerSelection, resolveReplyTarget,
@@ -280,12 +274,14 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       if (body.mode === "goal") {
         if (guarded || pressed || fromAnApp || pointing || browserPageSent) return json(res, 400, { error: "a goal is a plain typed message" });
         if (!store.taskByThread(bot.id, threadId)) return json(res, 404, userError("serverError.chat.missingConversation"));
-        const goalRefused = directSendRefusal(bot.id, threadId);
-        if (goalRefused) return json(res, goalRefused.status, goalRefused.body);
+        const gone = directSendRefusal(bot.id, threadId, true);
+        if (gone) return json(res, gone.status, gone.body);
         const goalSendId = parseSendId(body.sendId);
         const accepted = goalSendId ? acceptedSendMatch(store.messagesFor(threadId), goalSendId, typed, undefined, "goal") : null;
         if (accepted?.kind === "conflict") return json(res, 409, { error: "sendId already belongs to another message" });
-        if (accepted?.kind === "match") return json(res, 202, { ok: true, threadId, message: accepted.message });
+        if (accepted?.kind === "match") return json(res, 202, { ok: true, threadId, message: withoutWordsFrom(accepted.message) });
+        const goalRefused = directSendRefusal(bot.id, threadId);
+        if (goalRefused) return json(res, goalRefused.status, goalRefused.body);
         if (answerNever && waitsOnCard(store.activePath(threadId))) return json(res, 409, CARD_WAITING_BODY);
         const message = goals.start(bot.id, threadId, typed, { sendId: goalSendId, sender: messageSender(auth) });
         store.setTaskAskedAt(bot.id, threadId, message.at, { reopen: true });
@@ -305,15 +301,24 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       // A phone's send without an id gets one, so the turn it starts can be known as the phone's.
       const sendId = parseSendId(body.sendId) ?? (phone || (ownersOwnSend && auth.companionDevice) ? randomUUID() : undefined);
       const press = pressed ? prepareWidgetPress(store, threadId, body.widgetAction, sendId) : null;
-      if (press && !press.ok) return json(res, press.status, { error: press.error });
+      if (press && !press.ok) {
+        const handled = press.status === 409 && body.widgetAction.ref === "cancel" && deps.suggestionDeclined?.(threadId, body.widgetAction.messageId, auth);
+        return handled ? json(res, 202, { ok: true, threadId, handled }) : json(res, press.status, { error: press.error });
+      }
+      const pressKey = press?.settles ? `${threadId}:${press.messageId}` : undefined;
+      if (pressKey && pressesInFlight.has(pressKey) && !(sendId && pressesInFlight.get(pressKey) === sendId)) {
+        return json(res, 409, userError("serverError.chat.answerSent"));
+      }
       const answered = press ? serverPress(bot, threadId, press.messageId, press.action, auth) : null;
       if (answered === "handled") return json(res, 202, { ok: true, threadId, handled: true });
       if (answered === "refused") return json(res, 403, userError("serverError.chat.ownerOrAdmin"));
       // acceptDirectSend checks these again; nothing awaits between.
-      const refused = directSendRefusal(bot.id, threadId);
-      if (refused) return json(res, refused.status, refused.body);
+      const gone = directSendRefusal(bot.id, threadId, true);
+      if (gone) return json(res, gone.status, gone.body);
       const queuedAgain = Boolean(sendId && pendingDirectSend(bot.id, threadId, sendId));
       const alreadySent = queuedAgain || Boolean(sendId && store.messagesFor(threadId).some((message) => message.sendId === sendId));
+      const refused = alreadySent ? null : directSendRefusal(bot.id, threadId);
+      if (refused) return json(res, refused.status, refused.body);
       if (answerNever && !alreadySent && waitsOnCard(store.activePath(threadId))) return json(res, 409, CARD_WAITING_BODY);
       const appSent = fromAnApp ? prepareAppMessage(store, threadId, body.appMessage) : null;
       if (appSent && !appSent.ok) return json(res, appSent.status, { error: appSent.error });
@@ -336,10 +341,6 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       const replyTo: ReplyTarget | undefined = press && target ? { ...target, widgetPress: { label: press.label, action: press.action, ...(records ? { records } : {}) } }
         : appSent && target ? { ...target, appMessage: { title: appSent.title, origin: appSent.origin } }
           : relayed && target ? { ...target, reactedWith: relayed } : target;
-      const pressKey = press?.settles ? `${threadId}:${press.messageId}` : undefined;
-      if (pressKey && pressesInFlight.has(pressKey) && !(sendId && pressesInFlight.get(pressKey) === sendId)) {
-        return json(res, 409, userError("serverError.chat.answerSent"));
-      }
       const dataContext = press || appSent ? undefined : parseDataContext(body.dataContext);
       const retried = alreadySent || Boolean(sendId && (store.messagesFor(threadId).some((message) => message.sendId === sendId) || pendingDirectSend(bot.id, threadId, sendId) || directSendPending?.(bot.id, threadId, sendId)));
       const slot = appSent ? appMessageRate.reserve(`${threadId}:${appSent.messageId}`, sendId) : null;
@@ -360,7 +361,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       const refine = !guarded && !press && !appSent && !pointed && !pageAttached ? refineFocus(text) : null;
       // A resent /refine answers with the line already saved and starts no second review.
       const resent = refine !== null && retried && sendId ? acceptedSendMatch(store.messagesFor(threadId), sendId, text) : null;
-      if (resent?.kind === "match") return json(res, 202, { ok: true, threadId, message: resent.message }); const mayNot = refine !== null ? deps.reviewRefusal?.(auth, bot) : null; if (mayNot) return json(res, 403, mayNot);
+      if (resent?.kind === "match") return json(res, 202, { ok: true, threadId, message: withoutWordsFrom(resent.message) }); const mayNot = refine !== null ? deps.reviewRefusal?.(auth, bot) : null; if (mayNot) return json(res, 403, mayNot);
       const reviewLine = (report: ReviewReport) => {
         const line = reviewLineState(report);
         if (line) deps.reviewSkillsLine?.(bot.id, threadId, line);
@@ -435,7 +436,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         appContext?.deliver();
         if (relayed && target && onBehalfOf) relayedReaction(threadId, target.id, onBehalfOf, relayed);
         // An older server ignores `page`; this tells MausBot the page reached the bot.
-        return json(res, 202, browserPage ? { ...receipt, page: true } : receipt);
+        return json(res, 202, { ...receipt, ...("message" in receipt ? { message: withoutWordsFrom(receipt.message) } : {}), ...(browserPage ? { page: true } : {}) });
       } catch (error) {
         slot?.release();
         settleSend?.(false);
@@ -527,7 +528,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
           sender: item.sender,
           ...spokenLineFields(item.via, item.callId),
           ...(item.fromApp ? { fromApp: item.fromApp } : {}),
-          ...(item.pointedRefs ? { pointed: item.pointedRefs } : {}),
+          ...queuedPointed(item),
         }));
         const asked = messages.filter((_, index) => !held.items[index]?.unattended && !held.items[index]?.peerAsk).at(-1);
         if (asked) store.setTaskAskedAt(bot.id, bot.threadId, asked.at, sameRun ? { reopen: true } : undefined);
@@ -536,7 +537,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         settleRecordedSteers(queueIds);
         if (sameRun && (auth.kind === "session" || DESKTOP_MANAGED)) waitOnTurn?.(held.items, messages, steered === "steered");
         if (!current.busy && hasQueuedSteeredMessages(bot.id, bot.threadId)) drainQueuedSends();
-        return json(res, 200, { ok: true, steered: true, threadId: bot.threadId, messages, queueIds });
+        return json(res, 200, { ok: true, steered: true, threadId: bot.threadId, messages: messages.map(withoutWordsFrom), queueIds });
       }
       if (delivered) {
         // No destination left: settle, so a restart cannot replay words a dead turn may have run.
@@ -651,7 +652,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         if (accepted.kind === "conflict" || (accepted.kind === "match" && (accepted.message.parentId ?? null) !== (source.parentId ?? null))) {
           return json(res, 409, { error: "sendId already belongs to another message" });
         }
-        if (accepted.kind === "match") return json(res, 202, { ok: true, message: accepted.message });
+        if (accepted.kind === "match") return json(res, 202, { ok: true, message: withoutWordsFrom(accepted.message) });
       }
       const apiWorking = () => source.via === "api" && deps.botApiWorking?.(bot.id, bot.threadId);
       if (threadBusy(bot.id, bot.threadId) || apiWorking()) return json(res, 409, userError("serverError.chat.busyEdit"));
@@ -678,9 +679,8 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       const quoted = source.replyToId ? resolveReplyTarget(bot.threadId, source.replyToId) : undefined;
       const replyTo: ReplyTarget | undefined = quoted && source.reaction && text === source.text ? { ...quoted, reactedWith: source.reaction } : quoted;
       const dataContext = parseDataContext(body.dataContext) ?? (text === source.text ? source.dataContext : undefined);
-      const message = await startTurn(bot.id, text, { threadId: bot.threadId, editedMessageId: messageId, replyTo, sendId, trigger: usageTriggerFor(auth), dataContext,
-        ...(CLOUD_HOME ? { sender: messageSender(auth) } : {}) });
-      return json(res, 202, { ok: true, message });
+      const message = await startTurn(bot.id, text, { threadId: bot.threadId, editedMessageId: messageId, replyTo, sendId, trigger: usageTriggerFor(auth), dataContext, sender: messageSender(auth) });
+      return json(res, 202, { ok: true, message: withoutWordsFrom(message) });
     }
 
     m = path.match(/^\/api\/bots\/([\w-]+)\/active-branch$/);

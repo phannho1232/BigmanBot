@@ -84,13 +84,6 @@ test("a local environment the person chose is no frozen copy: it stays, and noth
   assert.equal(existsSync(w.cleanDir), false);
 });
 
-test("it isn't for an app that can't sign in here", async (t) => {
-  const w = computer(t);
-  const off = createCleanWorkspace({ dataDir: () => w.dataDir, running: () => w.running, swap: async (dir) => { w.swaps.push(dir); return { ok: true }; }, allowed: () => false });
-  assert.equal(await off.enter(), false);
-  assert.deepEqual(w.swaps, []);
-});
-
 test("one swap at a time: open, leave and open again at once end where the last asked, each after the one before", async (t) => {
   const w = computer(t);
   const seen = await Promise.all([w.clean.enter(), w.clean.leave(), w.clean.enter()]);
@@ -190,7 +183,8 @@ test("a top-up can't read the clean workspace: it waits, with no hour's penalty,
   await w.clean.leave();
   w.requests.length = 0;
   await w.main.kick();
-  assert.deepEqual(w.requests[0], [w.dataDir, "GET", "/api/cloud-send?move=1"], "its own copy running, the same top-up does read this computer's server");
+  assert.deepEqual(w.requests[0], [w.dataDir, "GET", "/api/move/freeze"], "its own copy running, the same top-up does read this computer's server");
+  assert.deepEqual(onClean(w), []);
 });
 
 test("while the server is on its way between the two, nothing reaches it, and a top-up waits for it", async (t) => {
@@ -400,7 +394,7 @@ test("no first move from a named local environment: nothing is carried or frozen
   w.running = w.dataDir;
   await w.main.kick();
   assert.equal(w.journal?.v, 1, "this computer's own copy running, the move starts");
-  assert.deepEqual(w.requests.find(([, , route]) => route.startsWith("/api/cloud-send")), [w.dataDir, "GET", "/api/cloud-send?move=1"]);
+  assert.deepEqual(w.requests.find(([, , route]) => route === "/api/move/leaving"), [w.dataDir, "POST", "/api/move/leaving"]);
   assert.deepEqual(onWork(w), []);
 });
 

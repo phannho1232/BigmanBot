@@ -213,7 +213,7 @@ test("folder boundary rejects traversal, links, oversized files and unknown fold
   await writeFile(path.join(dir, "large.txt"), Buffer.alloc(2 * 1024 * 1024 + 1));
   await assert.rejects(run({ action: "read_file", path: "large.txt", encoding: "base64" }), /2 MiB/);
   await assert.rejects(run({ action: "list_files", folder_id: randomUUID() }), /not been shared/);
-  await assert.rejects(validateSharedFolders([{ id: randomUUID(), path: path.parse(dir).root, write: false }]), /specific folders/);
+  await assert.rejects(validateSharedFolders([{ id: randomUUID(), path: path.parse(homedir()).root, write: false }]), /specific folders/);
 });
 
 test("a file up to 2 MiB is read whole, as base64 under the server's 4 MB body, while a write stays at 256 KiB", async t => {
@@ -500,6 +500,30 @@ test("Windows terminal cancellation stops the running inner shell", { skip: proc
   }
 });
 
+test("Windows screen dimensions remain in physical pixels when the driver omits the tool", async t => {
+  const { dir } = await fixture(t);
+  const script = path.join(dir, "display.mjs");
+  await writeFile(script, `import readline from "node:readline";
+readline.createInterface({ input: process.stdin }).on("line", line => {
+  const {id, method} = JSON.parse(line);
+  if (!id) return;
+  const result = method === "tools/list" ? { tools: [{ name: "list_apps" }] } : {};
+  console.log(JSON.stringify({ jsonrpc: "2.0", id, result }));
+});`);
+  const cua = createSharedCua({ mcpCommand: process.execPath, mcpArgs: [script] }, {
+    platform: "win32", display: async () => ({ size: { width: 1280, height: 720 }, scaleFactor: 1.5 }),
+  });
+  t.after(() => cua.close());
+  const signal = new AbortController().signal;
+  const listing = payload(await cua.call({ action: "computer_tools" }, signal));
+  assert.deepEqual(listing.tools.map(tool => tool.name), ["list_apps", "get_screen_size"]);
+  const call = { action: "computer_call", tool_name: "get_screen_size" };
+  const result = await cua.call(call, signal);
+  assert.deepEqual(result.structuredContent, { width: 1920, height: 1080, scale_factor: 1.5 });
+  assert.match(result.content[0].text, /1920x1080 pixels/);
+  await assert.rejects(cua.call({ ...call, arguments: { extra: true } }, signal), /not allowed/);
+});
+
 test("official-style MCP transport preserves session state and image content; it closes on revoke", async t => {
   const { dir } = await fixture(t);
   const script = path.join(dir, "cua-fixture.mjs");
@@ -601,8 +625,7 @@ test("a protected directory spelled in another Unicode normalization is still re
   await assert.rejects(run({ action: "write_file", path: `${decomposed}/planted.json`, content: "{}" }), /sharing settings/);
 });
 
-test("the picker refuses the home directory, anything above it, and volume roots", async t => {
-  const { dir } = await fixture(t);
+test("the picker refuses the home directory, anything above it, and volume roots", async () => {
   const refuse = candidate => assert.rejects(validateSharedFolders([{ id: randomUUID(), path: candidate, write: true }]), /specific folders/, candidate);
   const home = await realpath(homedir());
   const homes = [home];
@@ -622,7 +645,6 @@ test("the picker refuses the home directory, anything above it, and volume roots
       candidate = parent;
     }
   }
-  await refuse(path.parse(dir).root);
   // /home may be macOS autofs, a Linux home ancestor, or an ordinary folder; only an actual mount root is always refused.
   if (process.platform !== "win32") {
     for (const candidate of ["/home", "/System/Volumes/Data"]) {
